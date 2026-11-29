@@ -50,7 +50,7 @@ broader license is granted. The repository's MIT license for emulator source cod
 
 - File: `demos/yonaki.sfc` (published unchanged as `yonaki.sfc`).
 - Size: 3,145,728 bytes; headerless ordinary LoROM, 8 KiB battery-backed SRAM.
-- SHA-256: `9d33f0be82a58315587ef60b7431bd2aedf6759b3c42cb7939083f59c2672f21`.
+- SHA-256: `6361040fa4582a71f74eaf1b639c7900e641535a23cd6783255cacf200baf807`.
 - Added for [Issue #126](https://github.com/takahirox/snes-rust/issues/126) and updated to the current build for
   [Issue #130](https://github.com/takahirox/snes-rust/issues/130), [Issue #132](https://github.com/takahirox/snes-rust/issues/132) and
   [Issue #138](https://github.com/takahirox/snes-rust/issues/138). Their bodies record
@@ -105,6 +105,8 @@ broader license is granted. The repository's MIT license for emulator source cod
   title music starting only on the title), New Game picks one of three bookmarks shown as a photo,
   the guest register and name entry stand on a photo of the register, and START no longer backs
   out of the title's screens.
+- Updated from the maintainer's validated snes-roms commit `3a759d4`: the opening shows the credit
+  (作 takahirox) once instead of a separate maker's mark followed by the credit.
 - The code, story, music, sound effects and SPC700 driver were created for this
   game with AI assistance under the maintainer's direction; instruments are
   synthesised, not sampled. Background photographs and character silhouettes were
