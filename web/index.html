@@ -25,6 +25,7 @@
               <dt><kbd>Enter</kbd> / <kbd>Shift</kbd></dt><dd>Start / Select</dd>
             </dl>
             <p>Slide across the touch D-pad for diagonals. Standard gamepads work.</p>
+            <p>Hold the speed button, <kbd>F</kbd>, or RT (right trigger) to change speed.</p>
           </div>
         </details>
         <a href="https://github.com/takahirox/snes-rust">GitHub</a>
@@ -94,6 +95,24 @@
           </div>
         </div>
         <div class="toolbar-settings">
+          <div id="speed-controls" role="group" aria-label="Playback speed">
+            <button id="hold-speed" type="button" aria-label="Hold to change speed" aria-keyshortcuts="F" aria-pressed="false" title="Hold to change speed (F)" disabled>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                <path class="fast-speed" d="M3 5v14l9-7zm9 0v14l9-7z"/>
+                <g class="slow-speed">
+                  <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="1.7 2.5"/>
+                  <path d="M12 3a9 9 0 0 1 0 18" fill="none" stroke="currentColor" stroke-width="2"/>
+                  <path d="M10 8v8l6-4z"/>
+                </g>
+              </svg>
+            </button>
+            <select id="speed-multiplier" aria-label="Speed multiplier">
+              <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+              <option value="0.75">0.75×</option><option value="1.5">1.5×</option>
+              <option value="2" selected>2×</option><option value="3">3×</option>
+              <option value="4">4×</option><option value="8">8×</option>
+            </select>
+          </div>
           <div id="volume-control" role="group" aria-label="Audio">
             <button id="mute" type="button" aria-label="Mute" aria-pressed="false">
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
