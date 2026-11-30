@@ -50,7 +50,7 @@ broader license is granted. The repository's MIT license for emulator source cod
 
 - File: `demos/yonaki.sfc` (published unchanged as `yonaki.sfc`).
 - Size: 3,145,728 bytes; headerless ordinary LoROM, 8 KiB battery-backed SRAM.
-- SHA-256: `88d7c36a95616959e62979972fbc42e1608e9e3b3ab851b0b3b34e67400d3068`.
+- SHA-256: `70a77ccbd78e3c692c40983a352285a66712ffe01cb67007976cbe2418119538`.
 - Added for [Issue #126](https://github.com/takahirox/snes-rust/issues/126) and updated to the current build for
   [Issue #130](https://github.com/takahirox/snes-rust/issues/130), [Issue #132](https://github.com/takahirox/snes-rust/issues/132) and
   [Issue #138](https://github.com/takahirox/snes-rust/issues/138). Their bodies record
@@ -121,6 +121,9 @@ broader license is granted. The repository's MIT license for emulator source cod
 - Updated from the maintainer's validated snes-roms commit `e920cc0`: the opening is about 18 s of
   fragments (close-ups seen in the lightning, the bell once, the bath's water, the title); the
   rain on screen and the hair in the bath are gone.
+- Updated from the maintainer's validated snes-roms commit `ff15d4f`: the opening is the title alone
+  (rain heard on black, the title written in its stroke order, the bell, the title screen), and the
+  title's demo plays from the bus in the prologue.
 - The code, story, music, sound effects and SPC700 driver were created for this
   game with AI assistance under the maintainer's direction; instruments are
   synthesised, not sampled. Background photographs and character silhouettes were
