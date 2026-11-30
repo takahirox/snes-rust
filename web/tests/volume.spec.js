@@ -98,7 +98,7 @@ for (const source of ['local', 'demo', 'demo-yonaki']) {
     if (source === 'local') await local(page); else await selectDemo(page, source);
     await expect(page.locator('#status')).toHaveText('Playing');
     if (source === 'demo-yonaki') {
-      // Its opening starts with a silent credit; once it is up, A skips to the title and its music.
+      // Its opening starts quiet; once the screen is lit, A skips to the title and its music.
       await page.locator('#video').click();
       await expect.poll(() => page.evaluate(() => new Uint8Array(volumeCore.memory.buffer, volumeCore.framebuffer(), volumeCore.framebuffer_len())
         .some((value, index) => index % 4 !== 3 && value > 0)), { timeout: 10000 }).toBe(true);

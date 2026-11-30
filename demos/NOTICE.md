@@ -50,7 +50,7 @@ broader license is granted. The repository's MIT license for emulator source cod
 
 - File: `demos/yonaki.sfc` (published unchanged as `yonaki.sfc`).
 - Size: 3,145,728 bytes; headerless ordinary LoROM, 8 KiB battery-backed SRAM.
-- SHA-256: `6361040fa4582a71f74eaf1b639c7900e641535a23cd6783255cacf200baf807`.
+- SHA-256: `0bdd7ac9af8c7a559c044b6c90f0481607aaa59d970402f35dd22c43f3dcda3d`.
 - Added for [Issue #126](https://github.com/takahirox/snes-rust/issues/126) and updated to the current build for
   [Issue #130](https://github.com/takahirox/snes-rust/issues/130), [Issue #132](https://github.com/takahirox/snes-rust/issues/132) and
   [Issue #138](https://github.com/takahirox/snes-rust/issues/138). Their bodies record
@@ -107,12 +107,17 @@ broader license is granted. The repository's MIT license for emulator source cod
   out of the title's screens.
 - Updated from the maintainer's validated snes-roms commit `3a759d4`: the opening shows the credit
   (作 takahirox) once instead of a separate maker's mark followed by the credit.
+- Updated from the maintainer's validated snes-roms commit `6a7b932`: the opening moves (rain over
+  the pictures, the credit and the title written with a brush, a red seal, a figure in the
+  lightning, the bell's tolls running through the picture, hair spreading over the bath's water)
+  and the title lettering is a brush typeface.
 - The code, story, music, sound effects and SPC700 driver were created for this
   game with AI assistance under the maintainer's direction; instruments are
   synthesised, not sampled. Background photographs and character silhouettes were
   generated for it with Codex CLI's built-in image generation.
-- Known third-party font notices: the title lettering images were rendered from
-  Noto Serif CJK JP (Google/Adobe, SIL Open Font License 1.1); body text glyphs come
+- Known third-party font notices: the title lettering and the opening's credit and seal images
+  were rendered from Yuji Syuku (The Yuji Project Authors), and the ending's 終 from Noto Serif
+  CJK JP (Google/Adobe), both under the SIL Open Font License 1.1; body text glyphs come
   from the public-domain Shinonome 12-dot bitmap font. No font software is
   embedded. The maintainer reports no other knowingly incorporated third-party
   licensed assets. Any later identified third-party component requires explicit
