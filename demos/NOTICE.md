@@ -50,7 +50,7 @@ broader license is granted. The repository's MIT license for emulator source cod
 
 - File: `demos/yonaki.sfc` (published unchanged as `yonaki.sfc`).
 - Size: 3,145,728 bytes; headerless ordinary LoROM, 8 KiB battery-backed SRAM.
-- SHA-256: `753eac0b53b2a1f10e822be8449e89c0f63f521794ff709e94eda6c0ca3d45fa`.
+- SHA-256: `b31261dc4a879afda65ae3e471f9a2b7d87e4bc70c02588b3e7e30fa8b070897`.
 - Added for [Issue #126](https://github.com/takahirox/snes-rust/issues/126) and updated to the current build for
   [Issue #130](https://github.com/takahirox/snes-rust/issues/130), [Issue #132](https://github.com/takahirox/snes-rust/issues/132) and
   [Issue #138](https://github.com/takahirox/snes-rust/issues/138). Their bodies record
@@ -115,6 +115,9 @@ broader license is granted. The repository's MIT license for emulator source cod
   goes from the rain on black straight to the lightning.
 - Updated from the maintainer's validated snes-roms commit `7586194`: the opening's rain falls
   slower, sparser and dimmer.
+- Updated from the maintainer's validated snes-roms commit `26e3590`: the title is written in its
+  stroke order (strokes traced by hand over the lettering), and the rain starts without a still
+  frame.
 - The code, story, music, sound effects and SPC700 driver were created for this
   game with AI assistance under the maintainer's direction; instruments are
   synthesised, not sampled. Background photographs and character silhouettes were
