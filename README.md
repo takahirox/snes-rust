@@ -96,6 +96,11 @@ supports diagonals and combined buttons. Open **Help** for a quick controls
 reference. The header’s **GitHub** link leads to this repository, where this
 README links to the ROM notice.
 
+Choose a speed multiplier from 0.25× to 8× (2× by default). Hold the speed
+button, **F**, or the gamepad’s right trigger (**RT**) to use it. Release to
+return to 1×. The browser remembers the multiplier, and the game is silent
+during the hold. **LB** and **RB** still control SNES **L** and **R**.
+
 Audio activates on cartridge choice, Play or Reset.
 The inline mute button and volume slider adjust sound immediately and retry blocked
 audio. Volume is shared across cartridges and remembered in this browser. Pause
@@ -116,8 +121,9 @@ continues automatically; choose CRT again to retry. See the
 [CRT-default validation](docs/issue-147-validation.md).
 
 **Fullscreen** fits the game image to the screen and keeps the on-screen
-controller available on touch devices. The bottom row has the same save-state
-picker, **Save**, and **Load**, and the selected state carries across both modes.
+controller available on touch devices. The bottom controls include the same
+speed control, save-state picker, **Save**, and **Load**. The selected state
+and speed multiplier carry across both modes.
 Press Escape or use **Exit fullscreen** to return to the player.
 
 ### Save and resume

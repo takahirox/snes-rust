@@ -56,11 +56,13 @@ test('emulator-first layout exposes display settings and GitHub with optional ke
   await expect(keyboard).toBeVisible();
   await expect(page.locator('details dt')).toHaveText(['Arrow keys', 'Z / X', 'A / S', 'Q / W', 'Enter / Shift']);
   await expect(page.locator('details dd')).toHaveText(['Move', 'B / A', 'Y / X', 'L / R', 'Start / Select']);
-  await expect(page.locator('details p')).toHaveText(/touch D-pad for diagonals.*Standard gamepads/);
+  const reference = page.getByRole('group', { name: 'Controls reference' });
+  await expect(reference).toContainText(/touch D-pad for diagonals.*Standard gamepads/);
+  await expect(reference).toContainText('RT (right trigger) to change speed');
   await page.keyboard.press('Enter');
   await expect(keyboard).toBeHidden();
   for (const control of [github, page.locator('#video'), page.locator('#fullscreen'),
-    page.locator('#mute'), page.locator('#volume'), scale, display, page.locator('#change-cartridge')]) {
+    page.locator('#speed-multiplier'), page.locator('#mute'), page.locator('#volume'), scale, display, page.locator('#change-cartridge')]) {
     await page.keyboard.press('Tab');
     await expect(control).toBeFocused();
     await expect(control).toHaveCSS('outline-style', 'solid');

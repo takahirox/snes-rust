@@ -33,6 +33,45 @@ const sources = new Set();
 // Pace by the confirmed 714732-master-clock NTSC non-interlaced field pair.
 const frameMilliseconds = 1000 * 714732 / 2 / 21477272;
 const audioLead = .04, maxAudioLead = .15, maxSources = 12;
+const speedControls = $('speed-controls'), speedButton = $('hold-speed'), speedSelect = $('speed-multiplier');
+const speedKey = 'snes-rust:speed';
+const speedKeys = new Set(), speedPointers = new Set();
+let playbackSpeed = 1, triggerHeld = false, triggerBlocked = false;
+try {
+  const saved = localStorage.getItem(speedKey);
+  if ([...speedSelect.options].some(option => option.value === saved)) speedSelect.value = saved;
+} catch { /* Best effort. */ }
+function updateSpeed() {
+  const multiplier = Number(speedSelect.value);
+  const speed = speedKeys.size || speedPointers.size || triggerHeld ? multiplier : 1;
+  speedButton.toggleAttribute('data-slow', multiplier < 1);
+  speedButton.setAttribute('aria-pressed', String(speed !== 1));
+  if (speed === playbackSpeed) return;
+  playbackSpeed = speed;
+  lastTime = undefined; debt = 0;
+  flushAudio();
+}
+updateSpeed();
+speedSelect.addEventListener('change', () => {
+  updateSpeed();
+  try { localStorage.setItem(speedKey, speedSelect.value); } catch { /* Best effort. */ }
+});
+function speedTriggerDown(pads) {
+  return pads.some(pad => pad?.mapping === 'standard' && pad.buttons[7]?.pressed);
+}
+function clearSpeedPointers() {
+  for (const id of speedPointers) {
+    if (speedButton.hasPointerCapture(id)) speedButton.releasePointerCapture(id);
+  }
+  speedPointers.clear();
+  updateSpeed();
+}
+function clearSpeedInput() {
+  speedKeys.clear();
+  triggerHeld = false;
+  triggerBlocked = speedTriggerDown(navigator.getGamepads?.() ?? []);
+  clearSpeedPointers();
+}
 // Browser-wide preference, independent of cartridge/SRAM identity. Zero is mute;
 // retain the last audible level so both slider-zero and the button can restore it.
 const volumeKey = 'snes-rust:volume';
@@ -212,6 +251,8 @@ class CrtDisplay {
     if (this.mode !== 'crt' || !this.hasFrame) return;
     try {
       const start = performance.now(), gl = this.gl, c = this.surface, s = this.source;
+      // A deliberate change in playback rate should not bias the CRT fallback.
+      const measure = playbackSpeed === 1;
       if (gl.isContextLost()) throw new Error('Context lost');
       const rect = s.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
@@ -235,12 +276,12 @@ class CrtDisplay {
           if (!disjoint && this.overBudget(ms, 'gpu')) throw new Error('GPU frame budget exceeded');
         }
       }
-      const query = timer && this.queries.length < 4 ? timer.createQueryEXT() : null;
+      const query = measure && timer && this.queries.length < 4 ? timer.createQueryEXT() : null;
       if (query) timer.beginQueryEXT(timer.TIME_ELAPSED_EXT, query);
       try { gl.drawArrays(gl.TRIANGLES, 0, 6); }
       finally { if (query) { timer.endQueryEXT(timer.TIME_ELAPSED_EXT); this.queries.push(query); } }
       if (gl.getError() !== gl.NO_ERROR) throw new Error('Graphics error');
-      if (this.overBudget(performance.now() - start)) throw new Error('Renderer frame budget exceeded');
+      if (measure && this.overBudget(performance.now() - start)) throw new Error('Renderer frame budget exceeded');
       c.hidden = false;
     } catch { this.fallback('CRT could not keep rendering.'); }
   }
@@ -458,6 +499,7 @@ function playbackStatus() { return isRunning() ? 'Playing' : playRequested ? 'Su
 function updatePlayback() {
   $('play').textContent = playRequested ? 'Pause' : 'Play';
   const acceptsInput = isRunning();
+  speedButton.disabled = !acceptsInput;
   const loadFocus = loading ? document.activeElement : null;
   for (const button of touchButtons) {
     // Suspension and the pause during replacement both gate controller input.
@@ -467,14 +509,15 @@ function updatePlayback() {
     else button.removeAttribute('aria-disabled');
   }
 }
-function clearInput() { keyboard = 0; held.clear(); clearVirtualInput(); }
+function clearInput() { keyboard = 0; held.clear(); clearVirtualInput(); clearSpeedInput(); }
 function syncPlayback(retryAudio = false) {
   const wasRunning = running;
   // An in-flight read can leave the old cartridge running. Once suspended,
   // wait for the load to resolve before resuming either cartridge.
   running = playRequested && !document.hidden && (wasRunning || !loading);
   if (running && !wasRunning) {
-    debt = frameMilliseconds;
+    clearSpeedInput();
+    debt = 1;
     lastTime = undefined;
     saveClock = performance.now();
     if (retryAudio && audio && audio.state !== 'running') void activateAudio();
@@ -525,10 +568,10 @@ function queueAudio() {
   const source = audio.createBufferSource(); source.buffer = buffer; source.connect(masterGain); sources.add(source);
   source.onended = () => sources.delete(source); source.start(nextAudio); nextAudio += buffer.duration;
 }
-function buttons() {
+function buttons(pads) {
   let value = keyboard | virtualButtons();
   const map = [0x8000, 0x80, 0x4000, 0x40, 0x20, 0x10, 0, 0, 0x2000, 0x1000, 0, 0, 0x800, 0x400, 0x200, 0x100];
-  for (const pad of navigator.getGamepads?.() ?? []) {
+  for (const pad of pads) {
     if (!pad || pad.mapping !== 'standard') continue;
     for (let i = 0; i < map.length; i++) if (pad.buttons[i]?.pressed) value |= map[i];
     if (pad.axes[0] < -.5) value |= 0x200; if (pad.axes[0] > .5) value |= 0x100;
@@ -539,14 +582,37 @@ function buttons() {
 function animate(time) {
   requestAnimationFrame(animate);
   if (!isRunning()) return;
-  // Discard stale wall time after a stall. Catch-up stays within three frames;
-  // video and audio restart together instead of accumulating an unbounded debt.
-  debt = Math.min(debt + Math.max(time - (lastTime ?? time), 0), frameMilliseconds * 3); lastTime = time;
   try {
+    // Sample RT even on callbacks without a guest field, including slow motion.
+    const pads = navigator.getGamepads?.() ?? [];
+    const pressed = speedTriggerDown(pads);
+    // After an interruption, require a fresh press before changing speed again.
+    triggerBlocked = pressed && (triggerBlocked || !document.hasFocus() || statePicker.open || profileDialog.open);
+    const nextTrigger = pressed && !triggerBlocked;
+    if (nextTrigger !== triggerHeld) {
+      triggerHeld = nextTrigger;
+      if (triggerHeld) focusFromSpeedSelect();
+      updateSpeed();
+    }
+    // The budget is in whole and fractional guest fields. Drop stale wall time
+    // after a stall, and bound fast-forward by both fields and callback time.
+    const fast = playbackSpeed > 1;
+    debt = Math.min(fast ? 8 : 3, debt + Math.max(time - (lastTime ?? time), 0) / frameMilliseconds * playbackSpeed);
+    lastTime = time;
+    const due = Math.floor(debt);
     const workStart = performance.now();
     let frames = 0;
-    while (debt >= frameMilliseconds && frames < 3) { check(core.run_frame(buttons())); queueAudio(); debt -= frameMilliseconds; frames++; }
-    if (frames) { draw(); display.observeWorkload(performance.now() - workStart, frames); }
+    if (due) {
+      const input = buttons(pads);
+      do {
+        check(core.run_frame(input));
+        if (playbackSpeed === 1) queueAudio();
+        frames++;
+      } while (frames < due && (!fast || performance.now() - workStart < frameMilliseconds));
+      debt -= due;
+      draw();
+      if (playbackSpeed === 1) display.observeWorkload(performance.now() - workStart, frames);
+    }
     if (time - saveClock > 5000) { void save(); saveClock = time; }
   } catch (e) { void pause(); report(e); }
 }
@@ -1007,6 +1073,7 @@ const fullscreenLabel = fullscreenButton.querySelector('.fullscreen-label');
 const fullscreenStatus = $('fullscreen-status');
 const fullscreenControls = presentation.querySelector('.fullscreen-controls');
 const fullscreenFeedback = presentation.querySelector('.fullscreen-feedback');
+const toolbarSettings = document.querySelector('.toolbar-settings');
 const playbackStatusRow = document.querySelector('.playback-status');
 const touchControls = document.querySelector('.touch-controls');
 const shortLandscape = matchMedia('(orientation: landscape) and (max-height: 600px) and (max-width: 1100px)');
@@ -1064,13 +1131,16 @@ document.addEventListener('fullscreenchange', () => {
   fullscreenLabel.textContent = label;
   fullscreenButton.ariaLabel = label;
   fullscreenButton.title = label;
+  clearSpeedPointers();
   if (active) {
     fullscreenControls.append(stateControls);
+    fullscreenControls.append(speedControls);
     fullscreenFeedback.append($('error'), $('save-status'));
   } else {
     // A native file chooser can leave fullscreen before returning the file.
     if (statePicker.open && !stateView.importing) closeStatePicker();
     fullscreenButton.before(stateControls);
+    toolbarSettings.prepend(speedControls);
     playbackStatusRow.append($('save-status'));
     $('audio-status').before($('error'));
   }
@@ -1088,6 +1158,24 @@ document.addEventListener('pointerdown', (event) => {
 });
 help.addEventListener('focusout', (event) => {
   if (!help.contains(event.relatedTarget)) help.open = false;
+});
+function focusFromSpeedSelect() {
+  if (document.activeElement === speedSelect) canvas.focus({ preventScroll: true });
+}
+speedButton.addEventListener('contextmenu', event => event.preventDefault());
+speedButton.addEventListener('pointerdown', event => {
+  if (!isRunning() || event.button !== 0) return;
+  event.preventDefault();
+  speedButton.setPointerCapture(event.pointerId);
+  focusFromSpeedSelect();
+  speedPointers.add(event.pointerId);
+  updateSpeed();
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) speedButton.addEventListener(type, event => {
+  if (speedPointers.delete(event.pointerId)) updateSpeed();
+});
+speedButton.addEventListener('blur', () => {
+  speedKeys.delete('Space'); speedKeys.delete('Enter'); updateSpeed();
 });
 for (const type of ['keydown', 'keyup']) window.addEventListener(type, (event) => {
   const target = event.target;
@@ -1116,7 +1204,23 @@ for (const type of ['keydown', 'keyup']) window.addEventListener(type, (event) =
     }
     return;
   }
-  if (!keys[event.code] || !isRunning()) return;
+  if (type === 'keyup' && speedKeys.delete(event.code)) {
+    event.preventDefault(); updateSpeed(); return;
+  }
+  if (!isRunning()) return;
+  if (type === 'keydown' && (event.code === 'KeyF' ||
+      (target === speedButton && ['Enter', 'Space'].includes(event.code)))) {
+    if (event.ctrlKey || event.altKey || event.metaKey || statePicker.open || (inHelp && help.open) ||
+        target.closest?.('input, textarea, dialog, #cartridge-picker, [contenteditable]') ||
+        (target.tagName === 'SELECT' && target !== speedSelect)) return;
+    event.preventDefault();
+    if (!event.repeat) {
+      focusFromSpeedSelect();
+      speedKeys.add(event.code); updateSpeed();
+    }
+    return;
+  }
+  if (!keys[event.code]) return;
   const inControl = statePicker.open || (inHelp && help.open) ||
     target.closest?.('#cartridge-picker, .save-dialog, .state-controls, .fullscreen-feedback') ||
     ['INPUT', 'SELECT'].includes(target.tagName) ||
@@ -1128,8 +1232,9 @@ for (const type of ['keydown', 'keyup']) window.addEventListener(type, (event) =
   keyboard = [...held].reduce((value, code) => value | keys[code], 0);
 });
 window.addEventListener('blur', clearInput);
-window.addEventListener('resize', clearVirtualInput);
-window.addEventListener('orientationchange', clearVirtualInput);
+for (const type of ['resize', 'orientationchange']) window.addEventListener(type, () => {
+  clearVirtualInput(); clearSpeedPointers();
+});
 // Each pointer owns its own mask. Releasing it never clears another pointer,
 // a keyboard key or a physical gamepad button.
 function virtualButtons() {
@@ -1198,7 +1303,7 @@ document.addEventListener('visibilitychange', event => {
   const saved = save(event);
   if (loading) loading.savedOnSuspend = saved;
 });
-window.addEventListener('pagehide', event => { void save(event); });
+window.addEventListener('pagehide', event => { clearSpeedInput(); void save(event); });
 
 const profileDialog = $('save-data-dialog'), profileList = $('save-profiles');
 const statePicker = $('state-picker'), stateToggle = $('choose-state'), newState = $('new-state');
@@ -1261,7 +1366,7 @@ function finishSaveRestore(base, epoch) {
   persistenceError = '';
   showErrors();
   lastTime = undefined;
-  debt = frameMilliseconds;
+  debt = 1;
   saveClock = performance.now();
   draw();
   setStatus(playbackStatus());

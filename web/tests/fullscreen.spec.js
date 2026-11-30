@@ -12,7 +12,7 @@ async function gameplayLayout(page, { touch, safeArea, fullscreen = true }) {
     return {
       viewport: { width: innerWidth, height: innerHeight },
       screen: rect(el.querySelector('.screen')), video: rect(video),
-      controls: fullscreen ? [...el.querySelectorAll('.fullscreen-controls button')]
+      controls: fullscreen ? [...el.querySelectorAll('.fullscreen-controls :is(button, select)')]
         .map(node => ({ ...rect(node), hit: node.disabled || hit(node), name: node.id })) : [],
       buttons: [...el.querySelectorAll('[data-button]')].filter(node => node.getClientRects().length)
         .map(node => ({ ...rect(node), hit: hit(node), name: node.ariaLabel })),
@@ -28,7 +28,7 @@ async function gameplayLayout(page, { touch, safeArea, fullscreen = true }) {
     expect(video.width).toBeCloseTo(Math.min(screen.width, screen.height * 256 / 224), 1);
     expect(video.x - screen.x).toBeCloseTo((screen.width - video.width) / 2, 1);
     expect(video.y - screen.y).toBeCloseTo((screen.height - video.height) / 2, 1);
-    expect(controls.map(control => control.name)).toEqual(['exit-fullscreen', 'choose-state', 'save-state', 'load-state']);
+    expect(controls.map(control => control.name)).toEqual(['exit-fullscreen', 'choose-state', 'save-state', 'load-state', 'hold-speed', 'speed-multiplier']);
   } else {
     expect(video.width, 'usable normal player image').toBeGreaterThanOrEqual(72);
   }
@@ -181,6 +181,7 @@ for (const { viewport, touch, safeArea, rotate, capture } of [
           await exit.tap();
         } else await page.keyboard.press('Escape');
         await expect(presentation).toHaveCount(0);
+        await expect(page.locator('.toolbar #speed-controls')).toHaveCount(1);
         await expect(touch ? video : enter).toBeFocused();
         await expect(label).toHaveText('Fullscreen');
         await expect(page.locator('#status')).toHaveText('Playing');
@@ -342,7 +343,7 @@ test.describe('normal portrait keyboard focus', () => {
     await expect(page.locator('#load-state')).toBeDisabled();
     for (const id of [
       'play', 'reset', 'choose-state', 'save-state', 'fullscreen',
-      'mute', 'volume', 'scale', 'display', 'save-data', 'change-cartridge',
+      'hold-speed', 'speed-multiplier', 'mute', 'volume', 'scale', 'display', 'save-data', 'change-cartridge',
     ]) {
       await page.keyboard.press('Tab');
       await expect(page.locator(`#${id}`)).toBeFocused();

@@ -104,6 +104,21 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
 .toolbar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .playback-controls, .toolbar-settings, .playback-status { display: contents; }
 .toolbar button { padding: 7px 12px; font-size: 13px; }
+#speed-controls { display: flex; flex: 0 0 auto; }
+#hold-speed {
+  display: grid; place-items: center; width: 44px; min-height: 36px; padding: 0;
+  border-start-end-radius: 0; border-end-end-radius: 0;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#hold-speed .slow-speed, #hold-speed[data-slow] .fast-speed { display: none; }
+#hold-speed[data-slow] .slow-speed { display: initial; }
+#speed-multiplier {
+  width: 58px; padding: 0 2px; font-size: 13px; cursor: pointer;
+  border-inline-start: 0; border-start-start-radius: 0; border-end-start-radius: 0;
+}
+#speed-controls :focus-visible { position: relative; z-index: 1; }
+#hold-speed[aria-pressed="true"] { background: #285e4b; border-color: #285e4b; color: white; }
 #play { width: 64px; flex-shrink: 0; }
 #volume-control { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .toolbar #mute { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; }
@@ -139,6 +154,7 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   #change-cartridge { font-size: 12px; padding: 10px; }
   .toolbar { grid-row: 2; gap: 4px; }
   .toolbar button { padding: 7px 8px; }
+  #hold-speed { min-height: 44px; }
   #status, #fullscreen-status { flex: 1 0 100%; margin: 2px 0 0; }
   .touch-controls { grid-row: 4; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .left-controls, .right-controls { display: grid; justify-items: center; gap: 8px; }
@@ -198,7 +214,7 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   /* Keep playback and settings on separate rows as the save-state target changes. */
   .toolbar {
     display: grid;
-    grid-template-columns: repeat(2, max-content) minmax(0, max-content) repeat(2, max-content);
+    grid-template-columns: repeat(2, max-content) minmax(0, max-content) max-content minmax(0, 1fr);
   }
   .toolbar-settings, .playback-status { grid-column: 1 / -1; contain: inline-size; }
   .toolbar-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -206,11 +222,17 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   #play { width: 44px; }
   #volume { width: 58px; }
   .display-controls { gap: 4px; }
-  .display-controls label { gap: 2px; font-size: 11px; }
-  .display-controls select { padding-inline: 4px; font-size: 12px; }
+  .display-controls label { flex-direction: column; justify-content: center; gap: 0; font-size: 11px; line-height: 1; }
+  .display-controls select { min-height: 28px; padding-inline: 1px; font-size: 12px; }
   .toolbar #fullscreen { width: 24px; font-size: 16px; line-height: 16px; }
   .fullscreen-label { display: none; }
   .fullscreen-icon { display: inline; }
+}
+@media (orientation: portrait) and (max-width: 340px) {
+  .toolbar-settings, .display-controls { column-gap: 2px; }
+  .toolbar-settings #speed-multiplier { width: 54px; }
+  #volume-control { gap: 0; }
+  .display-controls select { padding-inline: 0; }
 }
 @media (orientation: landscape) and (max-height: 600px) and (max-width: 1100px) {
   main { --controller-gap: 6px; padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
@@ -248,9 +270,12 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   }
   .playback-status:has(#save-status:not(:empty)) :is(#status, #fullscreen-status, #save-status) { flex: 0 1 auto; }
   #save-status { font-size: 10px; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
+  @media (min-width: 641px) {
+    .controls-reference { max-height: calc(100svh - 64px - env(safe-area-inset-top)); }
+  }
 }
-@media (orientation: landscape) and (max-height: 600px) and (max-width: 640px) {
-  main { --landscape-chrome-height: 165px; }
+@media (orientation: landscape) and (max-height: 600px) and (max-width: 760px) {
+  main { --landscape-chrome-height: 180px; }
   header { margin-bottom: 4px; }
   .toolbar { row-gap: 0; }
   .playback-controls, .toolbar-settings {
@@ -269,8 +294,8 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   }
   .playback-status:has(#save-status:not(:empty)) { flex: 1 1 64px; min-width: 0; max-width: 240px; }
   .toolbar-settings .display-controls { gap: 3px; }
-  .toolbar-settings label { gap: 2px; font-size: 10px; }
-  .toolbar-settings select { padding-inline: 3px; font-size: 11px; }
+  .toolbar-settings .display-controls label { flex-direction: column; gap: 0; font-size: 10px; line-height: 1; }
+  .toolbar-settings .display-controls select { min-height: 28px; padding-inline: 1px; font-size: 11px; }
   header { column-gap: 6px; }
   nav { gap: 8px; }
   .display-controls { gap: 6px; }
@@ -320,6 +345,7 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
 .game-presentation:fullscreen .fullscreen-controls {
   grid-area: 3 / 1;
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 6px;
   padding: 4px 0;
@@ -334,6 +360,8 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   font-size: 13px;
 }
 .game-presentation:fullscreen .fullscreen-controls button:hover:enabled { background: #333d45; }
+.fullscreen-controls #choose-state { inline-size: 112px; }
+.fullscreen-controls #speed-multiplier { color-scheme: dark; color: white; background: #20262b; border-color: #727c82; }
 .game-presentation:fullscreen .fullscreen-feedback {
   grid-area: 2 / 1;
   display: block;
@@ -361,6 +389,16 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   @media (max-width: 480px) {
     #exit-fullscreen span { display: none; }
   }
+  @media (orientation: portrait) and (max-width: 390px) {
+    /* Keep speed and save actions in one row on narrow phones. */
+    .game-presentation:fullscreen .fullscreen-controls { column-gap: 3px; }
+    .fullscreen-controls .state-controls { gap: 2px; }
+    .fullscreen-controls #choose-state {
+      inline-size: clamp(60px, 100vw - 260px, 112px);
+      white-space: normal; font-size: 11px;
+    }
+    .fullscreen-controls #speed-multiplier { width: 56px; }
+  }
   @media (orientation: landscape) {
     .game-presentation:fullscreen {
       grid-template: minmax(0, 1fr) auto auto / var(--controller-width) minmax(0, 1fr) var(--controller-width);
@@ -385,8 +423,9 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
       width: 100%;
     }
     .game-presentation:fullscreen .system { grid-area: 1 / 2; min-width: 44px; width: 100%; }
-    @media (max-height: 280px) {
-      .game-presentation:fullscreen .fullscreen-controls { padding-top: 0; }
+    @media (max-height: 300px) {
+      #exit-fullscreen span { display: none; }
+      .game-presentation:fullscreen .fullscreen-controls { padding-top: 0; row-gap: 2px; }
       .game-presentation:fullscreen :is(.left-controls, .right-controls) { row-gap: 0; }
     }
   }
@@ -413,11 +452,10 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
 .state-controls { display: flex; gap: 3px; min-width: 0; }
 .state-controls > button:focus-visible { z-index: 1; }
 #choose-state { inline-size: 112px; min-inline-size: 0; padding: 3px 4px; line-height: 1.15; white-space: nowrap; }
-#state-target { display: block; font-size: .85em; overflow: hidden; text-overflow: ellipsis; }
+#state-target { display: block; font-size: .85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (orientation: landscape) and (max-height: 600px) and (max-width: 1100px) {
   #choose-state { inline-size: 96px; padding-block: 0; }
 }
-.fullscreen-controls #choose-state { inline-size: 112px; }
 /* Keep the backdrop inside the dialog until the dismissal click completes. */
 #state-picker {
   position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none;
