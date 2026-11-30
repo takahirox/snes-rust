@@ -32,7 +32,8 @@ async function fingers(page) {
   const send = type => session.send('Input.dispatchTouchEvent', { type, touchPoints: [...points].map(([id, p]) => ({ id, ...p })) });
   return {
     async down(name, id = 1, horizontal = 0.5) {
-      const r = await page.getByRole('button', { name: `SNES ${name}`, exact: true }).boundingBox();
+      const button = name === 'Speed' ? page.locator('#hold-speed') : page.getByRole('button', { name: `SNES ${name}`, exact: true });
+      const r = await button.boundingBox();
       points.set(id, { x: r.x + r.width * horizontal, y: r.y + r.height / 2 }); await send('touchStart');
     },
     async move(id, x, y) { points.set(id, { x, y }); await send('touchMove'); },
@@ -44,7 +45,7 @@ async function layout(page) {
   const result = await page.evaluate(() => {
     const rect = element => { const r = element.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
     const headerActions = [...document.querySelectorAll('header summary, header a')];
-    const playerActions = [...document.querySelectorAll('#change-cartridge, #current-game, .toolbar button, #volume, #scale, #display')];
+    const playerActions = [...document.querySelectorAll('#change-cartridge, #current-game, .toolbar button, #volume, #scale, #display, #speed-multiplier')];
     const hitTarget = element => {
       const r = rect(element);
       return element.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
@@ -76,6 +77,29 @@ test('all twelve touch buttons reach real guest auto-read registers with their S
   for (const [name, mask] of Object.entries(masks)) {
     await touch.down(name); await expect.poll(() => controller(page), { message: name }).toBe(mask);
     await touch.up(); await expect.poll(() => controller(page)).toBe(0);
+  }
+});
+
+test('touch speed holds alongside guest input and releases on cancellation in both player modes', async ({ page }) => {
+  await boot(page); const touch = await fingers(page);
+  const speed = page.locator('#hold-speed'), multiplier = page.locator('#speed-multiplier');
+  await multiplier.selectOption('0.5');
+  for (const fullscreen of [false, true]) {
+    if (fullscreen) await page.locator('#fullscreen').tap();
+    const controls = page.locator(fullscreen ? ':fullscreen #speed-controls' : '.toolbar #speed-controls');
+    await expect(controls).toBeVisible();
+    await expect(multiplier).toHaveValue('0.5');
+    await touch.down('Speed');
+    await expect(speed).toHaveAttribute('aria-pressed', 'true');
+    await touch.down('R', 2);
+    await expect.poll(() => controller(page)).toBe(masks.R);
+    await touch.up();
+    await expect(speed).toHaveAttribute('aria-pressed', 'false');
+    await touch.down('Speed');
+    await expect(speed).toHaveAttribute('aria-pressed', 'true');
+    await touch.cancel();
+    await expect(speed).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => controller(page)).toBe(0);
   }
 });
 
