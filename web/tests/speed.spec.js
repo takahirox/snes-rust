@@ -6,8 +6,8 @@ import { setTabHidden } from './playback.js';
 const fixture = readFileSync(new URL('../../tests/roms/smoke.bin', import.meta.url));
 const preference = 'snes-rust:volume';
 
-async function boot(page) {
-  await page.addInitScript(() => {
+async function boot(page, audioStartDelay = 0) {
+  await page.addInitScript(delay => {
     let frame, time = performance.now(), fieldCost = 0, work = 0;
     window.requestAnimationFrame = callback => { frame = callback; return 1; };
     const instantiate = WebAssembly.instantiate;
@@ -23,7 +23,10 @@ async function boot(page) {
     const createGain = AudioContext.prototype.createGain;
     AudioContext.prototype.createGain = function () { return window.speedGain = createGain.call(this); };
     const start = AudioBufferSourceNode.prototype.start, stop = AudioBufferSourceNode.prototype.stop;
-    AudioBufferSourceNode.prototype.start = function (...args) { speedProbe.starts++; return start.apply(this, args); };
+    AudioBufferSourceNode.prototype.start = function (when = 0, ...args) {
+      speedProbe.starts++;
+      return start.call(this, when + delay, ...args);
+    };
     AudioBufferSourceNode.prototype.stop = function (...args) { speedProbe.stops++; return stop.apply(this, args); };
     window.advanceSpeedClock = (count, interval, cost) => {
       const actualNow = performance.now;
@@ -34,7 +37,7 @@ async function boot(page) {
       finally { performance.now = actualNow; fieldCost = 0; }
       return { fields: speedProbe.fields - start, guest: (speedCore.peek(0x10) - guest) & 255 };
     };
-  });
+  }, audioStartDelay);
   await page.goto('/'); await expect(page.locator('#status')).toHaveText('Ready');
   await page.locator('#rom').setInputFiles({ name: 'speed.sfc', mimeType: 'application/octet-stream', buffer: fixture });
   await expect(page.locator('#status')).toHaveText('Playing');
@@ -137,7 +140,9 @@ test('mouse, keyboard and standard RT holds compose and clear across interruptio
 });
 
 test('speed changes flush real audio, preserve the volume and mute preference, and retain CRT', async ({ page }) => {
-  await boot(page);
+  // Web Audio keeps its own clock. Schedule playback beyond the test timeout
+  // so the queued sources are still pending when the keyboard hold starts.
+  await boot(page, 60);
   await page.locator('#volume').fill('37');
   const select = page.locator('#speed-multiplier'), hold = page.locator('#hold-speed');
   await select.selectOption('4');
@@ -148,7 +153,7 @@ test('speed changes flush real audio, preserve the volume and mute preference, a
     expect(starts).toBeGreaterThan(0);
     await hold.focus(); await page.keyboard.down('Space');
     await expect(hold).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(() => page.evaluate(() => speedProbe.stops)).toBeGreaterThan(stops);
+    expect(await page.evaluate(() => speedProbe.stops)).toBeGreaterThan(stops);
     const { fields } = await advance(page, 125, 1000 / 60, 20);
     expect(fields).toBeGreaterThan(0);
     expect(await page.evaluate(() => speedCore.audio_len())).toBeGreaterThan(0);
