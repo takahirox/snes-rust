@@ -50,7 +50,7 @@ broader license is granted. The repository's MIT license for emulator source cod
 
 - File: `demos/yonaki.sfc` (published unchanged as `yonaki.sfc`).
 - Size: 3,145,728 bytes; headerless ordinary LoROM, 8 KiB battery-backed SRAM.
-- SHA-256: `0bdd7ac9af8c7a559c044b6c90f0481607aaa59d970402f35dd22c43f3dcda3d`.
+- SHA-256: `867eafe62ba00b22346de8ddfb9d7ed0843a59d86daea08267505cdfdc3c4f2e`.
 - Added for [Issue #126](https://github.com/takahirox/snes-rust/issues/126) and updated to the current build for
   [Issue #130](https://github.com/takahirox/snes-rust/issues/130), [Issue #132](https://github.com/takahirox/snes-rust/issues/132) and
   [Issue #138](https://github.com/takahirox/snes-rust/issues/138). Their bodies record
@@ -111,12 +111,14 @@ broader license is granted. The repository's MIT license for emulator source cod
   the pictures, the credit and the title written with a brush, a red seal, a figure in the
   lightning, the bell's tolls running through the picture, hair spreading over the bath's water)
   and the title lettering is a brush typeface.
+- Updated from the maintainer's validated snes-roms commit `dc720b5`: the opening has no credit; it
+  goes from the rain on black straight to the lightning.
 - The code, story, music, sound effects and SPC700 driver were created for this
   game with AI assistance under the maintainer's direction; instruments are
   synthesised, not sampled. Background photographs and character silhouettes were
   generated for it with Codex CLI's built-in image generation.
-- Known third-party font notices: the title lettering and the opening's credit and seal images
-  were rendered from Yuji Syuku (The Yuji Project Authors), and the ending's 終 from Noto Serif
+- Known third-party font notices: the title lettering images were rendered from Yuji Syuku (The
+  Yuji Project Authors), and the ending's 終 from Noto Serif
   CJK JP (Google/Adobe), both under the SIL Open Font License 1.1; body text glyphs come
   from the public-domain Shinonome 12-dot bitmap font. No font software is
   embedded. The maintainer reports no other knowingly incorporated third-party
