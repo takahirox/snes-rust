@@ -50,7 +50,7 @@ broader license is granted. The repository's MIT license for emulator source cod
 
 - File: `demos/yonaki.sfc` (published unchanged as `yonaki.sfc`).
 - Size: 3,145,728 bytes; headerless ordinary LoROM, 8 KiB battery-backed SRAM.
-- SHA-256: `4df1f9e13c2fb78a83d7ee497c0f2f127c840a27deabde2c4b764e133333b4b1`.
+- SHA-256: `28109b78e24df4b50155bcc5740ce1adc10b2f51f713df4e52de8a40fe6c6c52`.
 - Added for [Issue #126](https://github.com/takahirox/snes-rust/issues/126) and updated to the current build for
   [Issue #130](https://github.com/takahirox/snes-rust/issues/130), [Issue #132](https://github.com/takahirox/snes-rust/issues/132) and
   [Issue #138](https://github.com/takahirox/snes-rust/issues/138). Their bodies record
@@ -130,6 +130,8 @@ broader license is granted. The repository's MIT license for emulator source cod
 - Updated from the maintainer's validated snes-roms commit `c609562`: the text is set in
   Shinonome 14-dot (16 characters a line) and starts lower on the screen, choices appear one
   after another, and choosing always continues on a new page.
+- Updated from the maintainer's validated snes-roms commit `326fe63`: the text is set in the
+  M+ BITMAP FONTS 12-dot Gothic (12 × 13 dots), 19 characters a line and 8 lines a page.
 - The code, story, music, sound effects and SPC700 driver were created for this
   game with AI assistance under the maintainer's direction; instruments are
   synthesised, not sampled. Background photographs and character silhouettes were
@@ -137,7 +139,8 @@ broader license is granted. The repository's MIT license for emulator source cod
 - Known third-party font notices: the title lettering images were rendered from Yuji Syuku (The
   Yuji Project Authors), and the ending's 終 from Noto Serif
   CJK JP (Google/Adobe), both under the SIL Open Font License 1.1; body text glyphs come
-  from the public-domain Shinonome 14-dot bitmap font. No font software is
+  from the M+ BITMAP FONTS 12-dot Gothic (Copyright 2002-2005 COZ; free to use, copy and distribute,
+  with or without modification). No font software is
   embedded. The maintainer reports no other knowingly incorporated third-party
   licensed assets. Any later identified third-party component requires explicit
   license/attribution handling before redistribution.
