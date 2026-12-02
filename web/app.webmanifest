@@ -1,0 +1,14 @@
+{
+  "id": "/snes-rust/",
+  "name": "snes-rust",
+  "short_name": "snes-rust",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#f5f5f2",
+  "background_color": "#f5f5f2",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

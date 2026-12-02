@@ -126,6 +126,21 @@ speed control, save-state picker, **Save**, and **Load**. The selected state
 and speed multiplier carry across both modes.
 Press Escape or use **Exit fullscreen** to return to the player.
 
+### Install and play offline
+
+Use the browser’s install option on supported desktop and Android browsers.
+On iPhone, open Safari’s Share menu and choose **Add to Home Screen**.
+Open the player online and let the browser finish caching the release before
+going offline. Both bundled demos, remembered cartridges and local ROM files
+can then be played offline. Close all open player tabs and app windows after
+an update downloads so that it can take effect on the next launch.
+
+Installation options and storage retention depend on the browser and platform.
+An installed player may have separate storage from your browser tab. Keep the
+original ROM files and export saves to back up or transfer progress. Regular
+online play works in browsers without service-worker support.
+[Save and resume](#save-and-resume)
+
 ### Save and resume
 
 - **Save data** appears beside a battery-backed cartridge. Select a profile to
@@ -385,11 +400,11 @@ The Pages smoke test runs as part of the browser suite, or by itself after a
 production build and Chromium installation:
 
 ```sh
-npm --prefix web test -- tests/pages.spec.js
+npm --prefix web test -- tests/pages.spec.js tests/pwa.spec.js
 ```
 
 It inspects the actual `web/dist`, serves it strictly under `/snes-rust/`, checks
-HTML/CSS/JavaScript/Wasm/ROM responses, both pinned demo hashes and real Wasm
+the response MIME type for each asset, both pinned demo hashes and real Wasm
 initialization. It starts Shionari with keyboard input, skips the opening
 prologue to a stable title background, verifies the menu starts the warehouse
 story, and checks battery-save retention,
@@ -402,6 +417,10 @@ record](docs/issue-126-validation.md)).
 It rejects unexpected files, symlinks, root-path or remote requests, HTTP failures
 and browser/CSP errors. The diagnostic and test evidence are outside the public
 artifact.
+
+The PWA tests verify Chromium installability, offline gameplay and saves, and a
+two-release update with a deliberately inconsistent deployment followed by a
+successful retry. See the [Issue #192 validation record](docs/issue-192-validation.md).
 
 ## GitHub Pages deployment
 
@@ -422,13 +441,17 @@ checks separately, without production deployment permissions. Production runs
 share a concurrency group to prevent overlapping deployments.
 
 The Pages artifact contains exactly `index.html`, `app.js`, `saves.js`, `style.css`,
-`snes_wasm.wasm` and the pinned `shionari.sfc` and `yonaki.sfc`. Rebuilding clears stale output,
-and the smoke test enforces this allowlist before upload. Relative URLs, including
-`fetch('snes_wasm.wasm')`, work
-under the project subpath, as do the demo fetches. Generated `web/dist`
-stays ignored by Git. No other ROMs, firmware, `.srm` saves, source/download
-caches or test evidence are published. Saves on the public origin are
-separate from saves on localhost and remain in that browser profile.
+`snes_wasm.wasm`, the pinned `shionari.sfc` and `yonaki.sfc`, `app.webmanifest`,
+`icon-192.png`, `icon-512.png`, `apple-touch-icon.png` and `service-worker.js`.
+The smoke test enforces this allowlist before upload. Relative URLs keep the
+player and its service worker under `/snes-rust/`. The build fingerprints every
+offline asset, including both demos. The worker stages an integrity-checked release
+and switches caches after the previous release’s clients close. It only cleans up
+caches for its own scope.
+
+Generated `web/dist` stays ignored by Git. The offline cache contains the
+approved public assets. Personal ROMs and saves remain in browser storage.
+Saves on the public origin are separate from saves on localhost.
 
 Inspect the repository's [Actions tab](https://github.com/takahirox/snes-rust/actions)
 for the deployment run, failed job/step logs and the `github-pages` artifact;

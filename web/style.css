@@ -10,6 +10,7 @@ nav a { display: block; color: #285e4b; touch-action: manipulation; }
 summary { color: #58665f; }
 .controls-reference { position: absolute; z-index: 5; top: calc(100% + 4px); right: 0; width: min(320px, 100%); max-height: calc(100svh - 108px); overflow: auto; padding: 12px 16px; border: 1px solid #c9cdce; background: #fff; border-radius: 12px; box-shadow: 0 8px 32px #10201820; font-size: 13px; }
 .controls-reference h2 { margin: 0; font-size: 14px; }
+.controls-reference p + h2 { margin-top: 12px; }
 .controls-reference dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 8px 0; }
 .controls-reference dd { margin: 0; }
 .controls-reference p { margin: 8px 0 0; }
