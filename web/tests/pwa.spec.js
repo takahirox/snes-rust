@@ -122,10 +122,19 @@ test('Chromium sees an installable release; demos, local cartridges, SRAM and st
     for (const id of ['demo', 'demo-yonaki']) {
       await selectDemo(page, id);
       await expect(page.locator('#status')).toHaveText('Playing');
-      await expect.poll(() => page.evaluate(() => {
-        const pixels = new Uint8Array(pwaCore.memory.buffer, pwaCore.framebuffer(), pwaCore.framebuffer_len());
-        return pixels.some((value, index) => index % 4 !== 3 && value > 0);
-      })).toBe(true);
+      const frameLimit = 360;
+      // Advance the cartridge loaded by the player without waiting on animation callbacks.
+      const rendered = await page.evaluate(limit => {
+        for (let frame = 1; frame <= limit; frame++) {
+          if (!pwaCore.run_frame(0)) throw new Error(`Guest execution failed on frame ${frame}`);
+          const pixels = new Uint8Array(pwaCore.memory.buffer, pwaCore.framebuffer(), pwaCore.framebuffer_len());
+          for (let i = 0; i < pixels.length; i += 4) {
+            if (pixels[i] || pixels[i + 1] || pixels[i + 2]) return true;
+          }
+        }
+        return false;
+      }, frameLimit);
+      expect(rendered, `${id} should render within ${frameLimit} guest frames`).toBe(true);
     }
     await playDiagnostic(page);
     await sramMarker(page, 0x79);
