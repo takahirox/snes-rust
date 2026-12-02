@@ -3,8 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'">
+  <meta name="theme-color" content="#f5f5f2">
   <title>snes-rust · Experimental SNES emulator</title>
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
@@ -15,7 +19,7 @@
       <nav aria-label="Information">
         <details id="help">
           <summary>Help</summary>
-          <div class="controls-reference" role="group" aria-label="Controls reference" tabindex="0">
+          <div class="controls-reference" role="group" aria-label="Player help" tabindex="0">
             <h2>Keyboard</h2>
             <dl>
               <dt>Arrow keys</dt><dd>Move</dd>
@@ -26,6 +30,14 @@
             </dl>
             <p>Slide across the touch D-pad for diagonals. Standard gamepads work.</p>
             <p>Hold the speed button, <kbd>F</kbd>, or RT (right trigger) to change speed.</p>
+            <h2>Install and play offline</h2>
+            <p>Use your browser’s install option on supported desktop and Android browsers.
+              On iPhone, use Safari’s Share menu and choose Add to Home Screen.</p>
+            <p>Open the player online and let both demos and the player finish caching
+              before going offline. Updates take effect after all player tabs and windows close.</p>
+            <p>Installation and storage retention depend on your browser. The installed
+              player may have separate storage. Use Save data and Save states to
+              export and import backups.</p>
           </div>
         </details>
         <a href="https://github.com/takahirox/snes-rust">GitHub</a>

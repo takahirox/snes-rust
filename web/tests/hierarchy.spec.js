@@ -56,7 +56,7 @@ test('emulator-first layout exposes display settings and GitHub with optional ke
   await expect(keyboard).toBeVisible();
   await expect(page.locator('details dt')).toHaveText(['Arrow keys', 'Z / X', 'A / S', 'Q / W', 'Enter / Shift']);
   await expect(page.locator('details dd')).toHaveText(['Move', 'B / A', 'Y / X', 'L / R', 'Start / Select']);
-  const reference = page.getByRole('group', { name: 'Controls reference' });
+  const reference = page.getByRole('group', { name: 'Player help' });
   await expect(reference).toContainText(/touch D-pad for diagonals.*Standard gamepads/);
   await expect(reference).toContainText('RT (right trigger) to change speed');
   await page.keyboard.press('Enter');
@@ -192,7 +192,7 @@ test.describe('mobile first view', () => {
         await page.locator('summary').tap();
         const reference = page.locator('.controls-reference');
         await expect(reference).toBeInViewport({ ratio: 1 });
-        expect(await reference.evaluate(el => el.scrollHeight)).toBeLessThanOrEqual(await reference.evaluate(el => el.clientHeight));
+        await expect(reference.getByText(/RT \(right trigger\) to change speed/)).toBeInViewport({ ratio: 1 });
         await page.locator('summary').tap();
         await expect(reference).toBeHidden();
         for (const [id, value] of [['scale', '1'], ['display', 'pixel']]) {
