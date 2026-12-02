@@ -1856,3 +1856,6 @@ try {
   const result = await WebAssembly.instantiate(await response.arrayBuffer(), {}); core = result.instance.exports;
   setStatus('Ready'); enableSources(true); requestAnimationFrame(animate);
 } catch (e) { report(e); setStatus('Emulator unavailable'); enableSources(false); }
+
+navigator.serviceWorker?.register('./service-worker.js', { scope: './' })
+  .catch(error => console.warn('Could not prepare offline play:', error));

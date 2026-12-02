@@ -1,12 +1,17 @@
 import { savedSramByte, seedSram, selectDemo, selectedProfile, sramKey } from './cartridge.js';
 import { test, expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
-import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { createWebTestServer } from '../../tools/serve-web-tests.mjs';
 
 const dist = new URL('../dist/', import.meta.url);
-const assets = { 'index.html': 'text/html', 'app.js': 'text/javascript', 'saves.js': 'text/javascript', 'style.css': 'text/css', 'snes_wasm.wasm': 'application/wasm', 'shionari.sfc': 'application/octet-stream', 'yonaki.sfc': 'application/octet-stream' };
+const assets = {
+  'index.html': 'text/html', 'app.js': 'text/javascript', 'saves.js': 'text/javascript', 'style.css': 'text/css',
+  'snes_wasm.wasm': 'application/wasm', 'shionari.sfc': 'application/octet-stream', 'yonaki.sfc': 'application/octet-stream',
+  'app.webmanifest': 'application/manifest+json', 'service-worker.js': 'text/javascript',
+  'icon-192.png': 'image/png', 'icon-512.png': 'image/png', 'apple-touch-icon.png': 'image/png',
+};
 const demoHash = '1132c59cfba4cc7b0c1a7d7957b4b5de84c6038e0e061ca2e6372f8b8b4a01ca';
 const yonakiHash = 'd94ecaf4afb7a0458dbd88b683f419fc8b7d84c5a4cc85ef1a08f0ddcab20fa5';
 const fixture = readFileSync(new URL('../../tests/roms/smoke.bin', import.meta.url));
@@ -28,15 +33,7 @@ test.beforeAll(async () => {
   const yonaki = readFileSync(new URL('yonaki.sfc', dist));
   expect(yonaki.length).toBe(3145728);
   expect(createHash('sha256').update(yonaki).digest('hex')).toBe(yonakiHash);
-  server = createServer((request, response) => {
-    const path = new URL(request.url, 'http://localhost').pathname;
-    const name = path === prefix ? 'index.html' : path.slice(prefix.length);
-    if (request.method !== 'GET' || !path.startsWith(prefix) || !Object.hasOwn(assets, name)) {
-      response.writeHead(404).end(); return;
-    }
-    response.writeHead(200, { 'Content-Type': assets[name] });
-    response.end(readFileSync(new URL(name, dist)));
-  });
+  server = createWebTestServer({ prefix });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   origin = `http://127.0.0.1:${server.address().port}`;
@@ -87,15 +84,27 @@ test('Pages artifact boots and plays a local diagnostic under /snes-rust/', asyn
   await expect(page.locator('#status')).toHaveText('Paused');
   await expect(page.locator('#error')).toBeEmpty();
   expect(errors).toEqual([]);
-  // Only the selected demo is downloaded.
-  const expectedPaths = Object.keys(assets).filter((name) => name !== 'yonaki.sfc').map((name) => `${origin}${prefix}${name === 'index.html' ? '' : name}`).sort();
-  expect(requests.map((request) => request.url).sort()).toEqual(expectedPaths);
-  expect(requests.every((request) => request.method === 'GET')).toBe(true);
-  expect(responses.map((response) => response.url).sort()).toEqual(expectedPaths);
+  // With service workers blocked, the player fetches only the demo selected for play.
+  const required = ['', 'app.js', 'saves.js', 'style.css', 'snes_wasm.wasm', 'shionari.sfc'];
+  expect(requests.map(request => request.url)).toEqual(expect.arrayContaining(required.map(name => `${origin}${prefix}${name}`)));
+  expect(requests.filter(request => request.url.endsWith('.sfc')).map(request => request.url)).toEqual([`${origin}${prefix}shionari.sfc`]);
+  for (const request of requests) {
+    expect(request.method).toBe('GET');
+    expect(request.url.startsWith(origin + prefix)).toBe(true);
+    expect(assets[request.url.slice((origin + prefix).length) || 'index.html']).toBeDefined();
+  }
   for (const response of responses) {
     expect(response.status, response.url).toBe(200);
     const name = response.url.endsWith(prefix) ? 'index.html' : response.url.split('/').pop();
     expect(response.type).toBe(assets[name]);
+  }
+});
+
+test('every published asset uses its expected subpath and MIME type', async ({ request }) => {
+  for (const [name, type] of Object.entries(assets)) {
+    const response = await request.head(`${origin}${prefix}${name}`);
+    expect(response.status(), name).toBe(200);
+    expect(response.headers()['content-type'], name).toBe(type);
   }
 });
 

@@ -383,7 +383,7 @@ test('short landscape Help scrolls by keyboard and gameplay resumes from its tog
   await boot(page);
   const help = page.locator('summary');
   const reference = page.locator('.controls-reference');
-  const hints = reference.getByText(/Standard gamepads work/);
+  const hints = reference.getByText(/export and import backups/);
   await help.focus();
   await page.keyboard.press('Enter');
   await expect(reference).toBeVisible();
@@ -417,7 +417,7 @@ test('tabbing out of Help leaves playback controls unobscured at 424×320', asyn
   await page.setViewportSize({ width: 424, height: 320 });
   await boot(page);
   const help = page.locator('summary');
-  const reference = page.getByRole('group', { name: 'Controls reference' });
+  const reference = page.getByRole('group', { name: 'Player help' });
   await help.focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
