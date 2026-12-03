@@ -13,7 +13,7 @@ const assets = {
   'icon-192.png': 'image/png', 'icon-512.png': 'image/png', 'apple-touch-icon.png': 'image/png',
 };
 const demoHash = '1132c59cfba4cc7b0c1a7d7957b4b5de84c6038e0e061ca2e6372f8b8b4a01ca';
-const yonakiHash = 'd94ecaf4afb7a0458dbd88b683f419fc8b7d84c5a4cc85ef1a08f0ddcab20fa5';
+const yonakiHash = '8910892499eebf53185f33b286700fa6de0d84eade45bd4ff170771a45f04530';
 const fixture = readFileSync(new URL('../../tests/roms/smoke.bin', import.meta.url));
 const fixtureHash = createHash('sha256').update(fixture).digest('hex');
 const prefix = '/snes-rust/';

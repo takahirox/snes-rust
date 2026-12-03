@@ -50,7 +50,7 @@ broader license is granted. The repository's MIT license for emulator source cod
 
 - File: `demos/yonaki.sfc` (published unchanged as `yonaki.sfc`).
 - Size: 3,145,728 bytes; headerless ordinary LoROM, 8 KiB battery-backed SRAM.
-- SHA-256: `d94ecaf4afb7a0458dbd88b683f419fc8b7d84c5a4cc85ef1a08f0ddcab20fa5`.
+- SHA-256: `8910892499eebf53185f33b286700fa6de0d84eade45bd4ff170771a45f04530`.
 - Added for [Issue #126](https://github.com/takahirox/snes-rust/issues/126) and updated to the current build for
   [Issue #130](https://github.com/takahirox/snes-rust/issues/130), [Issue #132](https://github.com/takahirox/snes-rust/issues/132) and
   [Issue #138](https://github.com/takahirox/snes-rust/issues/138). Their bodies record
@@ -140,6 +140,8 @@ broader license is granted. The repository's MIT license for emulator source cod
   shows the （名前） note after the blanks.
 - Updated from the maintainer's validated snes-roms commit `6e55a6e`: the prologue stays on the
   bus picture through the sentence about the fog instead of cutting to the valley and back.
+- Updated from the maintainer's validated snes-roms commit `6eb060e`: the story is set in 14-dot
+  type again, 16 characters by 8 lines 22 px apart, with even margins inside the photo.
 - The code, story, music, sound effects and SPC700 driver were created for this
   game with AI assistance under the maintainer's direction; instruments are
   synthesised, not sampled. Background photographs and character silhouettes were
