@@ -50,7 +50,7 @@ broader license is granted. The repository's MIT license for emulator source cod
 
 - File: `demos/yonaki.sfc` (published unchanged as `yonaki.sfc`).
 - Size: 3,145,728 bytes; headerless ordinary LoROM, 8 KiB battery-backed SRAM.
-- SHA-256: `0b80b98acd07f5f807cc89ec0bd6a758d1f6c0df99e8e3f29a306fe58044232d`.
+- SHA-256: `afd749da5fc0d3d34b6150997dae41e88a9ea11e11d64ec0e1c27b36d05b4dd9`.
 - Added for [Issue #126](https://github.com/takahirox/snes-rust/issues/126) and updated to the current build for
   [Issue #130](https://github.com/takahirox/snes-rust/issues/130), [Issue #132](https://github.com/takahirox/snes-rust/issues/132) and
   [Issue #138](https://github.com/takahirox/snes-rust/issues/138). Their bodies record
@@ -149,6 +149,8 @@ broader license is granted. The repository's MIT license for emulator source cod
   code from that game is included.
 - Updated from the maintainer's validated snes-roms commit `e5421e3`: the photos are stretched over
   the whole screen instead of leaving black bands above and below, and the story dims them less.
+- Updated from the maintainer's validated snes-roms commit `baee01f`: the story's photos are
+  dimmed by one step instead of eight, close to their own brightness.
 - The code, story, music, sound effects and SPC700 driver were created for this
   game with AI assistance under the maintainer's direction; instruments are
   synthesised, not sampled. Background photographs and character silhouettes were
