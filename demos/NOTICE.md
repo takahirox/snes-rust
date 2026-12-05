@@ -50,7 +50,7 @@ broader license is granted. The repository's MIT license for emulator source cod
 
 - File: `demos/yonaki.sfc` (published unchanged as `yonaki.sfc`).
 - Size: 3,145,728 bytes; headerless ordinary LoROM, 8 KiB battery-backed SRAM.
-- SHA-256: `8910892499eebf53185f33b286700fa6de0d84eade45bd4ff170771a45f04530`.
+- SHA-256: `c5b47ad784d9a64a5e46b8f37a2d0640c14dc1e05caf9dee6ddb6761ab6bda8c`.
 - Added for [Issue #126](https://github.com/takahirox/snes-rust/issues/126) and updated to the current build for
   [Issue #130](https://github.com/takahirox/snes-rust/issues/130), [Issue #132](https://github.com/takahirox/snes-rust/issues/132) and
   [Issue #138](https://github.com/takahirox/snes-rust/issues/138). Their bodies record
@@ -142,6 +142,11 @@ broader license is granted. The repository's MIT license for emulator source cod
   bus picture through the sentence about the fog instead of cutting to the valley and back.
 - Updated from the maintainer's validated snes-roms commit `6eb060e`: the story is set in 14-dot
   type again, 16 characters by 8 lines 22 px apart, with even margins inside the photo.
+- Updated from the maintainer's validated snes-roms commit `4ef8563`: the story page follows
+  measurements of SFC Kamaitachi no Yoru's layout (12-dot M+ glyphs, 19 characters by 8 lines 23 px
+  apart, light grey ink with a drop shadow) and the story's photos fade in already dimmed under the
+  text; holding L shows them at their own brightness, and R no longer dims. No artwork, ROM data or
+  code from that game is included.
 - The code, story, music, sound effects and SPC700 driver were created for this
   game with AI assistance under the maintainer's direction; instruments are
   synthesised, not sampled. Background photographs and character silhouettes were
