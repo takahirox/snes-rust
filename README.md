@@ -50,7 +50,7 @@ downloaded unmodified from the same site and checked against its pinned SHA-256:
 | Picker button | File | Size | SHA-256 |
 | --- | --- | ---: | --- |
 | Bundled demo — 潮鳴りの密室 (Shionari no Misshitsu, adventure) | `demos/shionari.sfc` | 524,288 | `1132c59cfba4cc7b0c1a7d7957b4b5de84c6038e0e061ca2e6372f8b8b4a01ca` |
-| Bundled demo — 夜鳴き鐘 (Yonaki Kane, sound novel) | `demos/yonaki.sfc` | 3,145,728 | `afd749da5fc0d3d34b6150997dae41e88a9ea11e11d64ec0e1c27b36d05b4dd9` |
+| Bundled demo — 夜鳴き鐘 (Yonaki Kane, sound novel) | `demos/yonaki.sfc` | 3,145,728 | `53e3510374ba7004020ac90301f9461b057bd73db35d43598c31200e6d1fbc84` |
 
 In Yonaki, the story's photos are dimmed under the text; hold **Q** (L) to hide the text and
 view the scenery at its own brightness.
