@@ -50,7 +50,7 @@ broader license is granted. The repository's MIT license for emulator source cod
 
 - File: `demos/yonaki.sfc` (published unchanged as `yonaki.sfc`).
 - Size: 3,145,728 bytes; headerless ordinary LoROM, 8 KiB battery-backed SRAM.
-- SHA-256: `0f82d0258ed02c4b8a4074f61b249b93a840e3332a55dfcf61292249e64f96f4`.
+- SHA-256: `0b315232a9985b2b9bb50c291cd68439a4a24c0393b846e375a17913d6728a33`.
 - Added for [Issue #126](https://github.com/takahirox/snes-rust/issues/126) and updated to the current build for
   [Issue #130](https://github.com/takahirox/snes-rust/issues/130), [Issue #132](https://github.com/takahirox/snes-rust/issues/132) and
   [Issue #138](https://github.com/takahirox/snes-rust/issues/138). Their bodies record
@@ -163,6 +163,8 @@ broader license is granted. The repository's MIT license for emulator source cod
   Chihiro in front of the narrator, as the picture does, instead of beside him.
 - Updated from the maintainer's validated snes-roms commit `4d26539`: the silhouettes are a
   lighter blue so that they stand out from the dark photos.
+- Updated from the maintainer's validated snes-roms commit `5e52d06`: the silhouettes are a
+  blue halfway between the earlier dark blue and that lighter blue.
 - The code, story, music, sound effects and SPC700 driver were created for this
   game with AI assistance under the maintainer's direction; instruments are
   synthesised, not sampled. Background photographs and character silhouettes were
