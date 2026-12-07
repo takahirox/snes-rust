@@ -50,7 +50,7 @@ broader license is granted. The repository's MIT license for emulator source cod
 
 - File: `demos/yonaki.sfc` (published unchanged as `yonaki.sfc`).
 - Size: 3,145,728 bytes; headerless ordinary LoROM, 8 KiB battery-backed SRAM.
-- SHA-256: `1610415a3ed89fc903c0ea8e0707c63bd012f2407dfb0c75a0ea73943ce74576`.
+- SHA-256: `de2a7d048707c6fb527bd59197b96d0c68c51e6eac3a0455250fd8eb983065cd`.
 - Added for [Issue #126](https://github.com/takahirox/snes-rust/issues/126) and updated to the current build for
   [Issue #130](https://github.com/takahirox/snes-rust/issues/130), [Issue #132](https://github.com/takahirox/snes-rust/issues/132) and
   [Issue #138](https://github.com/takahirox/snes-rust/issues/138). Their bodies record
@@ -159,6 +159,8 @@ broader license is granted. The repository's MIT license for emulator source cod
   Chihiro sits in the near left seat instead of halfway down the right-hand row.
 - Updated from the maintainer's validated snes-roms commit `1cd4552`: Chihiro stays on screen
   through the bus scene instead of leaving whenever she stops talking.
+- Updated from the maintainer's validated snes-roms commit `44e821a`: the bus text seats
+  Chihiro in front of the narrator, as the picture does, instead of beside him.
 - The code, story, music, sound effects and SPC700 driver were created for this
   game with AI assistance under the maintainer's direction; instruments are
   synthesised, not sampled. Background photographs and character silhouettes were
