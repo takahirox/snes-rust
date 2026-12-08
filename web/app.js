@@ -21,7 +21,7 @@ let operationError = '', persistenceError = '', restorePending = false, loading,
 // Bundled demos by picker button id; each is fetched from the same origin and pinned.
 const demos = {
   demo: { file: 'shionari.sfc', name: '潮鳴りの密室 / Shionari no Misshitsu', size: 524288, hash: '1132c59cfba4cc7b0c1a7d7957b4b5de84c6038e0e061ca2e6372f8b8b4a01ca' },
-  'demo-yonaki': { file: 'yonaki.sfc', name: '夜鳴き鐘 / Yonaki Kane', size: 3145728, hash: '0b315232a9985b2b9bb50c291cd68439a4a24c0393b846e375a17913d6728a33' },
+  'demo-yonaki': { file: 'yonaki.sfc', name: '夜鳴き鐘 / Yonaki Kane', size: 3145728, hash: 'b308c9ded040527b37bd405d0800aef2a40a5f757723d1a6c67910f6b06c029a' },
 };
 const demoButtons = Object.keys(demos).map($);
 function enableSources(enabled, pickerEnabled = enabled) {
