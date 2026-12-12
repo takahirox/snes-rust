@@ -310,7 +310,12 @@ function showErrors() {
   const message = [operationError, persistenceError].filter(Boolean).join('\n');
   if (error.textContent !== message) error.textContent = message;
 }
-function report(error) { operationError = error.message || String(error); showErrors(); }
+function errorMessage(error) {
+  return error.name === 'QuotaExceededError'
+    ? 'Storage quota reached. Free up device storage and retry'
+    : error.message || String(error);
+}
+function report(error) { operationError = errorMessage(error); showErrors(); }
 function clearError() { operationError = ''; showErrors(); }
 function warnBeforeUnload(event) {
   event.preventDefault();
@@ -384,7 +389,7 @@ function persistActiveSram(data, revision = nextSramRevision(activeSram)) {
 }
 
 function finishSramSave(error) {
-  persistenceError = error ? `Could not persist SRAM: ${error.message}. Keep this tab open to retain the current save. Cartridge changes are blocked until saving succeeds.` : '';
+  persistenceError = error ? `Could not persist SRAM: ${errorMessage(error)}. Keep this tab open to retain the current save. Cartridge changes are blocked until saving succeeds.` : '';
   showErrors();
   return !error;
 }
@@ -461,7 +466,7 @@ function restoreSave() {
     check(core.commit_rom(saved !== null ? 1 : 0));
     activeHash = hash; activeProfile = profile; loaded = true;
     trackSram(base, profile?.epoch);
-    $('save-status').textContent = pendingError ? `Could not finish saving SRAM: ${pendingError.message}. Open Save data to retry.` : '';
+    $('save-status').textContent = pendingError ? `Could not finish saving SRAM: ${errorMessage(pendingError)}. Open Save data to retry.` : '';
     $('current-game').textContent = name;
     $('current-game').title = name;
     $('placeholder').hidden = true;
@@ -469,7 +474,7 @@ function restoreSave() {
     if (remember) rememberCartridge(hash, name, remember);
     draw(); setStatus('Paused');
   } catch (e) {
-    persistenceError = `Save could not be restored: ${e.message}. Saving and cartridge changes are blocked. Retry restoring the save when storage is available.`;
+    persistenceError = `Save could not be restored: ${errorMessage(e)}. Saving and cartridge changes are blocked. Retry restoring the save when storage is available.`;
   }
   $('retry-save').hidden = !restorePending;
   $('play').disabled = !loaded || restorePending; $('reset').disabled = !loaded || restorePending;
@@ -633,6 +638,18 @@ function finishCartridgeLoad(playReplacement = false) {
   if (playReplacement) start(true);
   else syncPlayback(true);
 }
+
+let persistenceChecked = false;
+async function requestPersistentStorage() {
+  if (persistenceChecked) return;
+  persistenceChecked = true;
+  try {
+    const storage = navigator.storage;
+    if (!storage?.persist || await storage.persisted?.()) return;
+    await storage.persist();
+  } catch { /* Persistence is optional. Actual write failures are reported separately. */ }
+}
+
 // All sources use the same identity, core validation and battery-save lifecycle.
 async function loadCartridge(name, read, { demo, savedHash } = {}) {
   if (loading || restorePending || saveBusy) return;
@@ -697,6 +714,7 @@ async function loadCartridge(name, read, { demo, savedHash } = {}) {
       if (restorePending) setStatus('Restore save before changing cartridge');
       playReplacement = !restorePending && !operationError && !persistenceError;
     }
+    if (!demo) void requestPersistentStorage();
   } catch (e) {
     if (loading !== load) return;
     if (!fromLibrary && playRequested) await pause();
@@ -809,7 +827,7 @@ function renderRetentionWarning(target, names) {
     return label;
   });
   target.replaceChildren(...labels);
-  if (labels.length) target.append('Check browser storage and reopen the original file to retry.');
+  if (labels.length) target.append('Free up device storage if needed and reopen the file to retry.');
 }
 function updateRetentionWarnings() {
   const names = [...retentionFailures.values()].reverse();
@@ -1349,7 +1367,7 @@ async function saveAction(dialog, action) {
   try {
     await action();
   } catch (error) {
-    if (dialog?.open) message.textContent = error.message;
+    if (dialog?.open) message.textContent = errorMessage(error);
     else report(error);
   } finally {
     core.discard_prepared_state();
@@ -1586,6 +1604,7 @@ function thumbnail(pointer, width) {
 }
 
 $('save-state').addEventListener('click', () => void saveAction(null, async () => {
+  void requestPersistentStorage();
   if (statePicker.open) closeStatePicker();
   const scope = saveScope();
   const destination = saveDestination(scope);
@@ -1785,7 +1804,7 @@ $('load-state').addEventListener('click', () => void saveAction(null, async () =
       prepareSnapshot(snapshot);
       let protectedSram;
       try { protectedSram = preserveSram(scope); }
-      catch (error) { throw new Error(`Could not protect SRAM before restoring: ${error.message}. Retry when storage is available.`); }
+      catch (error) { throw new Error(`Could not protect SRAM before restoring: ${errorMessage(error)}. Retry when storage is available.`); }
       finishSaveRestore(protectedSram?.data, protectedSram?.epoch);
       $('save-status').textContent = protectedSram?.recovered ? 'State loaded. Previous SRAM is available in Save data.' : 'State loaded.';
     });

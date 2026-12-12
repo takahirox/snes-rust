@@ -1356,6 +1356,34 @@ test('105 non-battery captures persist, page thumbnails, and restore arbitrary e
   console.log(`105 captures: median ${stats[52].toFixed(1)} ms, p95 ${stats[99].toFixed(1)} ms; one UI load ${latency} ms; selected compressed file ${snapshot.length} bytes`);
 });
 
+test('saving a demo requests persistence without waiting and reports a failed write before retry', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.requests = 0;
+    Object.defineProperty(navigator, 'storage', { value: {
+      persist() { requests++; return new Promise(() => {}); },
+    } });
+  });
+  await ready(page);
+  await selectDemo(page);
+  await pause(page);
+  expect(await page.evaluate(() => requests)).toBe(0);
+  await page.evaluate(() => {
+    const add = IDBObjectStore.prototype.add;
+    IDBObjectStore.prototype.add = function (...args) {
+      if (this.name !== 'snapshots') return add.apply(this, args);
+      IDBObjectStore.prototype.add = add;
+      throw new DOMException('Storage full', 'QuotaExceededError');
+    };
+  });
+  await page.locator('#save-state').click();
+  await expect(page.locator('#error')).toContainText('Free up device storage and retry');
+  await expect(page.locator('#save-status')).toBeEmpty();
+  await expect(page.locator('#load-state')).toBeDisabled();
+  await capture(page);
+  await expect(page.locator('#error')).toBeEmpty();
+  expect(await page.evaluate(() => requests)).toBe(1);
+});
+
 test('aborted IndexedDB writes roll back creation and overwrite, and cancelled restores keep their destination', async ({ page }) => {
   await ready(page);
   await local(page, nonBattery, 'no-battery.sfc');

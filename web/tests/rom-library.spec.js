@@ -152,6 +152,45 @@ async function putStoredCartridge(page, entry, bytes) {
   }), { entry, bytes: bytes && [...bytes] });
 }
 
+for (const mode of ['already granted', 'granted', 'denied', 'unavailable', 'rejected']) {
+  test(`cartridges play and states save with persistence ${mode}`, async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(mode => {
+      window.storageCalls = [];
+      Object.defineProperty(navigator, 'storage', { value: mode === 'unavailable' ? undefined : {
+        async persisted() { storageCalls.push('persisted'); return mode === 'already granted'; },
+        async persist() {
+          storageCalls.push('persist');
+          if (mode === 'rejected') throw new Error('Persistence unavailable');
+          return mode === 'granted';
+        },
+      } });
+    }, mode);
+    await page.goto('/'); await ready(page);
+    expect(await page.evaluate(() => storageCalls)).toEqual([]);
+    await importRom(page, 'game.sfc', first);
+    await expect(status(page)).toHaveText('Playing');
+    const calls = mode === 'unavailable' ? [] : mode === 'already granted' ? ['persisted'] : ['persisted', 'persist'];
+    expect(await page.evaluate(() => storageCalls)).toEqual(calls);
+    await openPicker(page);
+    await expect(saved(page, firstHash)).toBeVisible();
+    if (mode === 'granted') {
+      await page.reload(); await ready(page);
+      await openPicker(page);
+      expect(await page.evaluate(() => storageCalls)).toEqual([]);
+      await selectSaved(page, firstHash, 'game.sfc');
+      await expect(status(page)).toHaveText('Playing');
+      expect(await page.evaluate(() => storageCalls)).toEqual(calls);
+    } else await page.keyboard.press('Escape');
+    await page.locator('#save-state').click();
+    await expect(page.locator('#save-status')).toHaveText('State saved.');
+    await expect(page.locator('#error')).toBeEmpty();
+    expect(await page.evaluate(() => storageCalls)).toEqual(calls);
+    expect(errors).toEqual([]);
+  });
+}
+
 test('remembers normalized ROMs, restores guest progress after reload and revisit, and removes without ejecting', async ({ page, context }) => {
   const requests = [];
   context.on('request', request => requests.push([request.method(), request.url(), request.postData()]));
@@ -488,6 +527,7 @@ test('remembers an identical local reimport during an SRAM write failure without
 
   await chooseRom(page, 'different.sfc', second);
   await expect(page.locator('#error')).toContainText('Could not persist SRAM');
+  await expect(page.locator('#error')).toContainText('Free up device storage and retry');
   await expect(status(page)).toHaveText('Paused');
   await expect(current(page)).toHaveText('active.sfc');
   expect(await commits(page)).toBe(1);
@@ -878,7 +918,7 @@ test('quota exhaustion with a long filename leaves recovery and controls usable'
   await expect(page.locator('#error')).toBeEmpty();
   const warning = page.locator('#rom-retention-warning');
   const pickerWarning = page.locator('#library-retention-warning');
-  const recovery = `Could not remember ${name}. Check browser storage and reopen the original file to retry.`;
+  const recovery = `Could not remember ${name}. Free up device storage if needed and reopen the file to retry.`;
   await expect(warning).toHaveText(recovery);
   for (const [width, height] of [[1100, 900], [360, 640], [320, 568], [667, 320]]) {
     await page.setViewportSize({ width, height });
