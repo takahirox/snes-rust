@@ -85,6 +85,14 @@ My cartridges**. Use **Remove** beside its name to remove the stored ROM while
 keeping its profiles, save states and original file. Reimport the same ROM to
 see its saves again. Clearing site data erases browser saves. Keep your original
 ROMs and exported backups separately.
+
+When you import or reopen a personal ROM or save a state, the player checks
+for persistent storage and requests it if needed, at most once per page load.
+The browser decides whether to grant it. Permission may cover all projects on
+the same origin. Persistence reduces the risk of automatic eviction of games,
+saves and preferences under storage pressure. It cannot guarantee retention,
+free up device space, recover deleted data or prevent you from clearing site data.
+
 The static production output is `web/dist`; the local server serves the same
 assets as GitHub Pages.
 
@@ -164,10 +172,10 @@ online play works in browsers without service-worker support.
   page exit. Browser persistence and exit recovery are best-effort. Abrupt tab
   closure or a failed write, such as when the browser quota is full, can lose
   unsaved progress. Browser eviction can remove stored saves. Use one tab at a
-  time for a given ROM and save profile. If writing fails, keep the tab open
-  and retry. After a restore error on cartridge insertion, **Retry restoring
-  save** rechecks the selected profile before replacing or starting the
-  cartridge.
+  time for a given ROM and save profile. If writing fails, keep the tab open,
+  free up device space if needed and retry. After a restore error on cartridge
+  insertion, **Retry restoring save** rechecks the selected profile before
+  replacing or starting the cartridge.
 
 See the [snapshot format and compatibility policy](docs/save-states.md) for
 file limits and validation details.
