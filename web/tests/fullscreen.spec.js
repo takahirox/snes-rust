@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import { selectDemo } from './cartridge.js';
 
 async function gameplayLayout(page, { touch, safeArea, fullscreen = true }) {
+  // :fullscreen can change before fullscreenchange moves the controls.
+  await expect(page.locator(fullscreen ? ':fullscreen .fullscreen-controls #speed-controls' : '.toolbar #speed-controls')).toHaveCount(1);
   const layout = await page.locator(fullscreen ? ':fullscreen' : '.player').evaluate((el, fullscreen) => {
     const rect = node => node.getBoundingClientRect().toJSON();
     const hit = node => {

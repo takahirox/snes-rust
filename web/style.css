@@ -371,7 +371,6 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   font-size: 13px;
 }
 .game-presentation:fullscreen .fullscreen-controls button:hover:enabled { background: #333d45; }
-.fullscreen-controls #choose-state { inline-size: 112px; }
 .fullscreen-controls #speed-multiplier { color-scheme: dark; color: white; background: #20262b; border-color: #727c82; }
 .game-presentation:fullscreen .fullscreen-feedback {
   grid-area: 2 / 1;
