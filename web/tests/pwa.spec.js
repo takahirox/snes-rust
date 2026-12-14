@@ -55,8 +55,8 @@ async function openControlledRelease(page, url) {
 
 async function playDiagnostic(page, remembered = false) {
   if (remembered) {
-    await page.locator('#change-cartridge').click();
-    await page.getByRole('button', { name: 'diagnostic.sfc', exact: true }).click();
+    await expect(page.locator('#current-game')).toHaveText('diagnostic.sfc');
+    await expect(page.locator('#load-state')).toBeEnabled();
   } else {
     await page.locator('#rom').setInputFiles({
       name: 'diagnostic.sfc', mimeType: 'application/octet-stream', buffer: diagnostic,
@@ -136,15 +136,21 @@ test('Chromium sees an installable release; demos, local cartridges, SRAM and st
       }, frameLimit);
       expect(rendered, `${id} should render within ${frameLimit} guest frames`).toBe(true);
     }
+    await page.locator('#play').click();
+    await expect(page.locator('#status')).toHaveText('Paused');
+    await page.reload();
+    await expect(page.locator('#current-game')).toContainText('Yonaki');
+    await expect(page.locator('#status')).toHaveText('Paused');
     await playDiagnostic(page);
     await sramMarker(page, 0x79);
     await page.locator('#play').click();
     await page.locator('#save-state').click();
     await expect(page.locator('#save-status')).toHaveText('State saved.');
     await page.reload();
-    await playDiagnostic(page, true);
+    await expect(page.locator('#status')).toHaveText('Paused');
+    await expect(page.locator('#current-game')).toHaveText('diagnostic.sfc');
+    await expect(page.locator('#load-state')).toBeEnabled();
     expect(await sramMarker(page)).toBe(0x79);
-    await page.locator('#play').click();
     await page.locator('#choose-state').click();
     await page.getByRole('button', { name: /^Select state from/ }).click();
     await page.locator('#load-state').click();
@@ -262,7 +268,7 @@ test('a two-build update rejects mixed bytes, waits for the open game and preser
     const reopened = await context.newPage();
     const navigation = await reopened.goto(url + 'index.html?offline');
     expect(navigation.fromServiceWorker()).toBe(true);
-    await expect(reopened.locator('#status')).toHaveText('Ready');
+    await expect(reopened.locator('#status')).toHaveText('Playing');
     await expect(reopened).toHaveTitle('snes-rust · Update test release');
     expect(await servedHashes(reopened)).toEqual(updated);
     await expect(reopened.locator('#display')).toHaveValue('pixel');

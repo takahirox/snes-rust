@@ -367,6 +367,27 @@ export function writeState({ hash, profile }, time, snapshot, thumbnail, destina
   });
 }
 
+// Manual keys are arrays. The single string key is outside all profile ranges
+// and has no entries record, so it never appears in history or exports.
+export function writeCheckpoint(checkpoint) {
+  return transaction('snapshots', 'readwrite', tx => {
+    tx.objectStore('snapshots').put(checkpoint, 'resume');
+    return () => undefined;
+  });
+}
+
+export function readCheckpoint() {
+  return readState('resume');
+}
+
+export function stateExists(key) {
+  return transaction(['entries', 'snapshots'], 'readonly', tx => {
+    const entry = tx.objectStore('entries').getKey(key);
+    const payload = tx.objectStore('snapshots').getKey(key);
+    return () => entry.result !== undefined && payload.result !== undefined;
+  });
+}
+
 export function readState(key) {
   return transaction('snapshots', 'readonly', tx => {
     const request = tx.objectStore('snapshots').get(key);

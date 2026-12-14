@@ -86,7 +86,7 @@ keeping its profiles, save states and original file. Reimport the same ROM to
 see its saves again. Clearing site data erases browser saves. Keep your original
 ROMs and exported backups separately.
 
-When you import or reopen a personal ROM or save a state, the player checks
+When you import or select a personal ROM or manually save a state, the player checks
 for persistent storage and requests it if needed, at most once per page load.
 The browser decides whether to grant it. Permission may cover all projects on
 the same origin. Persistence reduces the risk of automatic eviction of games,
@@ -106,10 +106,20 @@ README links to the ROM notice.
 
 Choose a speed multiplier from 0.25× to 8× (2× by default). Hold the speed
 button, **F**, or the gamepad’s right trigger (**RT**) to use it. Release to
-return to 1×. The browser remembers the multiplier, and the game is silent
-during the hold. **LB** and **RB** still control SNES **L** and **R**.
+return to 1×. The browser remembers the multiplier. Music and effects rise
+in pitch at higher speeds and fall at lower speeds.
 
-Audio activates on cartridge choice, Play or Reset.
+Hold the rewind button, **R**, or the gamepad’s left trigger (**LT**) to see
+recent play and hear its audio in reverse. Rewind takes priority over speed.
+At the oldest point, the picture holds and sound stops. Release to keep the
+displayed point, including its in-game save, and discard later play. A paused
+game stays paused and silent. **LB** and **RB** still control SNES **L** and **R**.
+The [rewind history](docs/save-states.md#rewind) lasts as long as its 64 MiB
+RAM budget allows. Opening another game, resetting, switching profiles or
+loading a state clears it.
+
+Audio activates on cartridge choice, Play or Reset. After automatic resume,
+tap the player or press a game key to unlock sound if needed.
 The inline mute button and volume slider adjust sound immediately and retry blocked
 audio. Volume is shared across cartridges and remembered in this browser. Pause
 stops queued audio.
@@ -130,7 +140,7 @@ continues automatically; choose CRT again to retry. See the
 
 **Fullscreen** fits the game image to the screen and keeps the on-screen
 controller available on touch devices. The bottom controls include the same
-speed control, save-state picker, **Save**, and **Load**. The selected state
+rewind and speed controls, save-state picker, **Save**, and **Load**. The selected state
 and speed multiplier carry across both modes.
 Press Escape or use **Exit fullscreen** to return to the player.
 
@@ -151,6 +161,14 @@ online play works in browsers without service-worker support.
 
 ### Save and resume
 
+- Reopening the player in the same browser or installed app tries to resume
+  the last bundled demo or remembered ROM, its save profile, manual state
+  selection and Play/Pause setting. A separate checkpoint updates about
+  every five seconds during play, when the session changes and when leaving
+  the page if possible. Abrupt termination can lose recent play. If the
+  checkpoint is incompatible or native progress changed, the game opens with
+  current save data when possible. Automatic resume never loads or overwrites
+  a manual state. A missing selection becomes **New state**.
 - **Save data** appears beside a battery-backed cartridge. Select a profile to
   restart that cartridge with its SRAM. **New save** starts fresh, **Duplicate
   current** copies the inserted profile, and **Reset** keeps that profile's SRAM.

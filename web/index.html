@@ -30,6 +30,13 @@
             </dl>
             <p>Slide across the touch D-pad for diagonals. Standard gamepads work.</p>
             <p>Hold the speed button, <kbd>F</kbd>, or RT (right trigger) to change speed.</p>
+            <p>Hold the rewind button, <kbd>R</kbd>, or LT (left trigger) to rewind with reverse sound.
+              Release to keep that point and its in-game save. A paused game stays paused.</p>
+            <p>Pitch follows speed. Mute and volume work in both directions.</p>
+            <h2>Automatic resume</h2>
+            <p>Reopening tries to restore your game, save profile, state selection and Play/Pause setting.
+              A separate checkpoint updates about every five seconds during play. Closing suddenly can
+              lose recent play. Tap or press a game key to enable sound.</p>
             <h2>Install and play offline</h2>
             <p>Use your browser’s install option on supported desktop and Android browsers.
               On iPhone, use Safari’s Share menu and choose Add to Home Screen.</p>
@@ -110,7 +117,12 @@
           </div>
         </div>
         <div class="toolbar-settings">
-          <div id="speed-controls" role="group" aria-label="Playback speed">
+          <div id="speed-controls" role="group" aria-label="Rewind and playback speed">
+            <button id="hold-rewind" type="button" aria-label="Hold to rewind" aria-keyshortcuts="R" aria-pressed="false" title="Hold to rewind (R)" disabled>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                <path d="M21 5v14l-9-7zm-9 0v14l-9-7z"/>
+              </svg>
+            </button>
             <button id="hold-speed" type="button" aria-label="Hold to change speed" aria-keyshortcuts="F" aria-pressed="false" title="Hold to change speed (F)" disabled>
               <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
                 <path class="fast-speed" d="M3 5v14l9-7zm9 0v14l9-7z"/>

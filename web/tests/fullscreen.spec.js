@@ -28,7 +28,7 @@ async function gameplayLayout(page, { touch, safeArea, fullscreen = true }) {
     expect(video.width).toBeCloseTo(Math.min(screen.width, screen.height * 256 / 224), 1);
     expect(video.x - screen.x).toBeCloseTo((screen.width - video.width) / 2, 1);
     expect(video.y - screen.y).toBeCloseTo((screen.height - video.height) / 2, 1);
-    expect(controls.map(control => control.name)).toEqual(['exit-fullscreen', 'choose-state', 'save-state', 'load-state', 'hold-speed', 'speed-multiplier']);
+    expect(controls.map(control => control.name)).toEqual(['exit-fullscreen', 'choose-state', 'save-state', 'load-state', 'hold-rewind', 'hold-speed', 'speed-multiplier']);
   } else {
     expect(video.width, 'usable normal player image').toBeGreaterThanOrEqual(72);
   }
@@ -343,7 +343,7 @@ test.describe('normal portrait keyboard focus', () => {
     await expect(page.locator('#load-state')).toBeDisabled();
     for (const id of [
       'play', 'reset', 'choose-state', 'save-state', 'fullscreen',
-      'hold-speed', 'speed-multiplier', 'mute', 'volume', 'scale', 'display', 'save-data', 'change-cartridge',
+      'hold-rewind', 'hold-speed', 'speed-multiplier', 'mute', 'volume', 'scale', 'display', 'save-data', 'change-cartridge',
     ]) {
       await page.keyboard.press('Tab');
       await expect(page.locator(`#${id}`)).toBeFocused();
