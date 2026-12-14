@@ -18,6 +18,9 @@ const backupFile = (page, id, name, buffer) => page.locator(id).setInputFiles({
 
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
+    // These tests insert cartridges explicitly, including in blank lock-holder
+    // tabs. Keep native saves and manual states but start without a last game.
+    localStorage.removeItem('snes-rust:session');
     const instantiate = WebAssembly.instantiate;
     WebAssembly.instantiate = async (...args) => {
       const result = await instantiate(...args);
@@ -234,7 +237,7 @@ test('obsolete exit saves stay untouched while a current exit save replays at qu
   await pause(page);
   expect(await sram(page)).toBe(0x79);
   expect(await savedSramData(page, key)).toBe(data);
-  await expect(page.locator('#save-status')).toBeEmpty();
+  await expect(page.locator('#save-status')).toHaveText('Automatic resume could not be saved.');
   await page.locator('#save-data').click();
   await expect(page.getByRole('button', { name: /^Recovery · / })).toHaveCount(0);
   expect(await page.evaluate(([obsoleteKey, obsoleteTabKey, currentKey]) => [

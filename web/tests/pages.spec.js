@@ -307,6 +307,8 @@ for (const failure of ['read', 'base64', 'size']) test(`failed demo restore (${f
   const saveKey = sramKey(demoHash, await selectedProfile(page, demoHash));
   await page.locator('#reset').click();
   await expect.poll(() => savedSramByte(page, saveKey)).toBe(0x79);
+  // Damage the save before explicitly opening the demo.
+  await page.addInitScript(() => localStorage.removeItem('snes-rust:session'));
   await page.reload();
   await expect(page.locator('#demo')).toBeEnabled();
   await page.evaluate(({ saveKey, failure }) => {

@@ -2,7 +2,7 @@ import {
   addStoredProfile, decodeSram, encodeSram, hasPendingSram, hasSessionPendingSram, historyExists, historyPage, lockSaves,
   persistNewProfile, persistSram, readPendingSram, readProfiles, readSramData, readState,
   recoverSram, removeSram, removeState, sameSram, settlePendingSram, sramTimestamp, stageSram,
-  writeProfiles, writeSramData, writeState,
+  readCheckpoint, stateExists, writeCheckpoint, writeProfiles, writeSramData, writeState,
 } from './saves.js';
 
 const $ = (id) => document.getElementById(id);
@@ -35,15 +35,21 @@ const frameMilliseconds = 1000 * 714732 / 2 / 21477272;
 const audioLead = .04, maxAudioLead = .15, maxSources = 12;
 const speedControls = $('speed-controls'), speedButton = $('hold-speed'), speedSelect = $('speed-multiplier');
 const speedKey = 'snes-rust:speed';
-const speedKeys = new Set(), speedPointers = new Set();
-let playbackSpeed = 1, triggerHeld = false, triggerBlocked = false;
+function holdControl(button, code, trigger) {
+  return { button, code, trigger, keys: new Set(), pointers: new Set(), pressed: false, blocked: false };
+}
+const speedHold = holdControl(speedButton, 'KeyF', 7);
+const rewindHold = holdControl($('hold-rewind'), 'KeyR', 6);
+const modifiers = [speedHold, rewindHold];
+const heldDown = control => control.keys.size || control.pointers.size || control.pressed;
+let playbackSpeed = 1, preview;
 try {
   const saved = localStorage.getItem(speedKey);
   if ([...speedSelect.options].some(option => option.value === saved)) speedSelect.value = saved;
 } catch { /* Best effort. */ }
 function updateSpeed() {
   const multiplier = Number(speedSelect.value);
-  const speed = speedKeys.size || speedPointers.size || triggerHeld ? multiplier : 1;
+  const speed = !preview && heldDown(speedHold) ? multiplier : 1;
   speedButton.toggleAttribute('data-slow', multiplier < 1);
   speedButton.setAttribute('aria-pressed', String(speed !== 1));
   if (speed === playbackSpeed) return;
@@ -56,21 +62,26 @@ speedSelect.addEventListener('change', () => {
   updateSpeed();
   try { localStorage.setItem(speedKey, speedSelect.value); } catch { /* Best effort. */ }
 });
-function speedTriggerDown(pads) {
-  return pads.some(pad => pad?.mapping === 'standard' && pad.buttons[7]?.pressed);
+function triggerDown(control, pads) {
+  return pads.some(pad => pad?.mapping === 'standard' && pad.buttons[control.trigger]?.pressed);
 }
-function clearSpeedPointers() {
-  for (const id of speedPointers) {
-    if (speedButton.hasPointerCapture(id)) speedButton.releasePointerCapture(id);
-  }
-  speedPointers.clear();
+function updateHolds() {
+  if (!heldDown(rewindHold) && preview && !saveBusy) void finishRewind();
   updateSpeed();
 }
-function clearSpeedInput() {
-  speedKeys.clear();
-  triggerHeld = false;
-  triggerBlocked = speedTriggerDown(navigator.getGamepads?.() ?? []);
-  clearSpeedPointers();
+function clearModifiers() {
+  const pads = navigator.getGamepads?.() ?? [];
+  for (const control of modifiers) {
+    control.keys.clear();
+    control.pressed = false;
+    control.blocked = triggerDown(control, pads);
+    for (const id of control.pointers) {
+      if (control.button.hasPointerCapture(id)) control.button.releasePointerCapture(id);
+    }
+    control.pointers.clear();
+  }
+  if (preview && !saveBusy) endPreview();
+  updateSpeed();
 }
 // Browser-wide preference, independent of cartridge/SRAM identity. Zero is mute;
 // retain the last audible level so both slider-zero and the button can restore it.
@@ -293,13 +304,15 @@ const held = new Set();
 const bytes = (pointer, length) => new Uint8Array(core.memory.buffer, pointer, length);
 function check(ok) { if (!ok) throw new Error(decoder.decode(bytes(core.error_buffer(), core.error_len())) || 'Emulator operation failed'); }
 function copyInput(data) { const pointer = core.input_buffer(data.length); if (!pointer) throw new Error('ROM exceeds the supported size'); bytes(pointer, data.length).set(data); }
-function draw() {
-  const width = core.framebuffer_width(), height = core.framebuffer_height();
+function draw(prepared = false) {
+  const width = prepared ? core.prepared_state_framebuffer_width() : core.framebuffer_width();
+  const height = core.framebuffer_height();
   if (image.width !== width || image.height !== height) {
     canvas.width = width; canvas.height = height;
     image = context.createImageData(width, height);
   }
-  const length = core.framebuffer_len(), pointer = core.framebuffer();
+  const length = prepared ? width * height * 4 : core.framebuffer_len();
+  const pointer = prepared ? core.prepared_state_framebuffer() : core.framebuffer();
   if (length !== width * height * 4) throw new Error('Invalid framebuffer geometry');
   // Reacquire memory after core calls, including frame growth/reset/replacement.
   image.data.set(bytes(pointer, length)); context.putImageData(image, 0, 0);
@@ -450,7 +463,7 @@ function restoreSave() {
   // The candidate remains separate until its save has been read and validated.
   // Failed restoration leaves the inserted machine and recoverable SRAM intact.
   restorePending = true;
-  const { hash, name, remember } = pendingCartridge;
+  const { hash, name, remember, session } = pendingCartridge;
   try {
     const size = core.prepared_sram_len();
     const catalog = size ? readProfiles(hash, { initialize: true }) : null;
@@ -466,14 +479,21 @@ function restoreSave() {
     check(core.commit_rom(saved !== null ? 1 : 0));
     activeHash = hash; activeProfile = profile; loaded = true;
     trackSram(base, profile?.epoch);
+    resetHistory();
     $('save-status').textContent = pendingError ? `Could not finish saving SRAM: ${errorMessage(pendingError)}. Open Save data to retry.` : '';
     $('current-game').textContent = name;
     $('current-game').title = name;
     $('placeholder').hidden = true;
     pendingCartridge = undefined; restorePending = false; persistenceError = '';
     if (remember) rememberCartridge(hash, name, remember);
+    if (session) resumeMachine(session, pendingError);
     draw(); setStatus('Paused');
   } catch (e) {
+    if (session) {
+      pendingCartridge = undefined;
+      restorePending = false;
+      throw e;
+    }
     persistenceError = `Save could not be restored: ${errorMessage(e)}. Saving and cartridge changes are blocked. Retry restoring the save when storage is available.`;
   }
   $('retry-save').hidden = !restorePending;
@@ -492,6 +512,7 @@ retrySave.addEventListener('click', async () => {
       restoreSave();
       if (!restorePending) {
         start();
+        newSession();
         if (isRunning()) canvas.focus({ preventScroll: true });
       }
     });
@@ -505,6 +526,7 @@ function updatePlayback() {
   $('play').textContent = playRequested ? 'Pause' : 'Play';
   const acceptsInput = isRunning();
   speedButton.disabled = !acceptsInput;
+  rewindHold.button.disabled = !loaded || document.hidden || restorePending || Boolean(loading) || !historyAvailable();
   const loadFocus = loading ? document.activeElement : null;
   for (const button of touchButtons) {
     // Suspension and the pause during replacement both gate controller input.
@@ -514,14 +536,14 @@ function updatePlayback() {
     else button.removeAttribute('aria-disabled');
   }
 }
-function clearInput() { keyboard = 0; held.clear(); clearVirtualInput(); clearSpeedInput(); }
+function clearInput() { keyboard = 0; held.clear(); clearVirtualInput(); clearModifiers(); }
 function syncPlayback(retryAudio = false) {
   const wasRunning = running;
   // An in-flight read can leave the old cartridge running. Once suspended,
   // wait for the load to resolve before resuming either cartridge.
   running = playRequested && !document.hidden && (wasRunning || !loading);
   if (running && !wasRunning) {
-    clearSpeedInput();
+    clearModifiers();
     debt = 1;
     lastTime = undefined;
     saveClock = performance.now();
@@ -540,9 +562,10 @@ function start(retryAudio = false) {
   playRequested = true; syncPlayback(retryAudio);
 }
 function togglePlayback(event) {
-  if (!loaded || restorePending || loading) return;
-  if (playRequested) { void pause(); return; }
-  clearError(); void activateAudio(); start();
+  if (!loaded || restorePending || loading || (preview && saveBusy)) return;
+  clearModifiers();
+  if (playRequested) { void pause(); checkpoint(); return; }
+  clearError(); void activateAudio(); start(); checkpoint();
   if (isRunning() && event?.detail > 0) canvas.focus({ preventScroll: true });
 }
 async function activateAudio() {
@@ -562,17 +585,151 @@ async function activateAudio() {
     $('audio-status').textContent = blocked();
   } catch (e) { $('audio-status').textContent = volume ? `Sound unavailable: ${e.message}. Adjust volume or unmute to retry.` : ''; }
 }
-function queueAudio() {
-  if (!masterGain || audio.state !== 'running') return;
-  const count = core.audio_len(); if (!count) return;
-  const samples = new Float32Array(core.memory.buffer, core.audio_buffer(), count);
-  const buffer = audio.createBuffer(2, count / 2, 32000);
-  for (let channel = 0; channel < 2; channel++) { const data = buffer.getChannelData(channel); for (let i = 0; i < data.length; i++) data[i] = samples[i * 2 + channel]; }
-  const now = audio.currentTime;
-  if (nextAudio < now || nextAudio + buffer.duration > now + maxAudioLead || sources.size >= maxSources) { flushAudio(); nextAudio = now + audioLead; }
-  const source = audio.createBufferSource(); source.buffer = buffer; source.connect(masterGain); sources.add(source);
-  source.onended = () => sources.delete(source); source.start(nextAudio); nextAudio += buffer.duration;
+function queueAudio(blocks, rate, reverse = false) {
+  if (!masterGain || audio.state !== 'running' || !isRunning()) return;
+  let count = blocks.reduce((sum, block) => sum + block.length / 2, 0);
+  // After a stall even a few quarter-speed fields could exceed the queue.
+  while (!reverse && blocks.length > 1 && count / 32000 / rate > maxAudioLead - audioLead) {
+    count -= blocks.shift().length / 2;
+  }
+  if (!count) return;
+  // One source per animation callback, even when catching up at 8×.
+  const buffer = audio.createBuffer(2, count, 32000);
+  const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
+  let frame = 0;
+  for (const block of blocks) {
+    for (let i = 0; i < block.length; i += 2) {
+      const index = reverse ? count - 1 - frame : frame;
+      left[index] = block[i]; right[index] = block[i + 1];
+      frame++;
+    }
+  }
+  const now = audio.currentTime, duration = buffer.duration / rate;
+  if (nextAudio + duration > now + maxAudioLead || sources.size >= maxSources) flushAudio();
+  if (nextAudio <= now) nextAudio = now + (reverse ? .005 : audioLead);
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.playbackRate.value = rate;
+  source.connect(masterGain); sources.add(source);
+  source.onended = () => sources.delete(source);
+  source.start(nextAudio);
+  nextAudio += duration;
 }
+// Each entry owns the PCM from its snapshot up to the next snapshot or
+// live field. The newest interval can be partial. No preview images are kept.
+// Reserve 8 MiB of the 64 MiB budget for the one decoded candidate
+// (including a cartridge up to 4 MiB), framebuffer and playback buffers.
+const rewindBudget = 56 * 1024 * 1024, captureFields = 8, previewMs = 60;
+const intervals = [];
+let historyBytes = 0, captureDisabled = false;
+
+function snapshotBytes() {
+  check(core.save_snapshot());
+  return bytes(core.snapshot_buffer(), core.snapshot_len()).slice();
+}
+
+function historyAvailable() {
+  return intervals.length > 1 || Boolean(intervals[0]?.audio.length);
+}
+
+function resetHistory() {
+  intervals.length = historyBytes = 0;
+  captureDisabled = false;
+  rewindHold.button.disabled = true;
+}
+
+function captureFrame(samples) {
+  if (captureDisabled) return;
+  try {
+    const current = intervals.at(-1);
+    if (current) {
+      current.audio.push(samples);
+      current.size += samples.byteLength;
+      historyBytes += samples.byteLength;
+    }
+    if (!current || current.audio.length === captureFields) {
+      const snapshot = snapshotBytes();
+      if (snapshot.byteLength > 1024 * 1024) throw new Error('Snapshot too large for rewind');
+      intervals.push({ snapshot, audio: [], size: snapshot.byteLength });
+      historyBytes += snapshot.byteLength;
+    }
+    while (historyBytes > rewindBudget) historyBytes -= intervals.shift().size;
+    if (rewindHold.button.disabled && !loading && historyAvailable()) rewindHold.button.disabled = false;
+  } catch {
+    resetHistory();
+    captureDisabled = true;
+  }
+}
+
+function stepRewind(time) {
+  if (!preview) {
+    preview = { index: intervals.length - (intervals.at(-1).audio.length ? 0 : 1), next: time };
+    flushAudio();
+    updateSpeed();
+    rewindHold.button.setAttribute('aria-pressed', 'true');
+    updateSaveControls();
+  }
+  if (time < preview.next) return;
+  if (!preview.index) {
+    flushAudio();
+    return;
+  }
+  const { snapshot, audio } = intervals[--preview.index];
+  try {
+    prepareSnapshot(snapshot);
+    draw(true);
+    // Carry fractional refresh intervals forward, but never replay a backlog.
+    const duration = previewMs * audio.length / captureFields;
+    if (time - preview.next >= duration) preview.next = time;
+    preview.next += duration;
+    queueAudio(audio, captureFields * frameMilliseconds / previewMs, true);
+  } catch (error) {
+    clearModifiers();
+    report(error);
+  }
+}
+
+function endPreview() {
+  core.discard_prepared_state();
+  preview = undefined;
+  rewindHold.button.setAttribute('aria-pressed', 'false');
+  flushAudio();
+  lastTime = undefined; debt = 0;
+  draw();
+  updateSpeed();
+  updatePlayback();
+  updateSaveControls();
+}
+
+async function finishRewind() {
+  saveBusy = true;
+  flushAudio();
+  try {
+    const scope = saveScope();
+    const commit = () => {
+      const saved = preserveSram(scope, true);
+      check(core.commit_prepared_state());
+      trackSram(saved?.data, saved?.epoch);
+      while (intervals.length > preview.index + 1) historyBytes -= intervals.pop().size;
+      const current = intervals.at(-1);
+      historyBytes -= current.size - current.snapshot.byteLength;
+      current.size = current.snapshot.byteLength;
+      current.audio = [];
+      persistenceError = '';
+      clearError();
+      saveClock = performance.now();
+      newSession();
+    };
+    if (scope.profile) await lockSaves(scope.hash, commit);
+    else commit();
+  } catch (error) {
+    report(new Error(`Could not rewind: ${errorMessage(error)}`));
+  } finally {
+    saveBusy = false;
+    endPreview();
+  }
+}
+
 function buttons(pads) {
   let value = keyboard | virtualButtons();
   const map = [0x8000, 0x80, 0x4000, 0x40, 0x20, 0x10, 0, 0, 0x2000, 0x1000, 0, 0, 0x800, 0x400, 0x200, 0x100];
@@ -586,19 +743,25 @@ function buttons(pads) {
 }
 function animate(time) {
   requestAnimationFrame(animate);
-  if (!isRunning()) return;
+  if (!loaded || document.hidden || restorePending) return;
   try {
-    // Sample RT even on callbacks without a guest field, including slow motion.
     const pads = navigator.getGamepads?.() ?? [];
-    const pressed = speedTriggerDown(pads);
-    // After an interruption, require a fresh press before changing speed again.
-    triggerBlocked = pressed && (triggerBlocked || !document.hasFocus() || statePicker.open || profileDialog.open);
-    const nextTrigger = pressed && !triggerBlocked;
-    if (nextTrigger !== triggerHeld) {
-      triggerHeld = nextTrigger;
-      if (triggerHeld) focusFromSpeedSelect();
-      updateSpeed();
+    for (const control of modifiers) {
+      const down = triggerDown(control, pads);
+      control.blocked = down && (control.blocked || !document.hasFocus() || statePicker.open ||
+        profileDialog.open || control.button.disabled);
+      const pressed = down && !control.blocked;
+      if (pressed !== control.pressed) {
+        control.pressed = pressed;
+        if (pressed) focusFromSpeedSelect();
+        updateHolds();
+      }
     }
+    if (preview || (heldDown(rewindHold) && !rewindHold.button.disabled && !saveBusy)) {
+      if (!saveBusy) stepRewind(time);
+      return;
+    }
+    if (!isRunning()) return;
     // The budget is in whole and fractional guest fields. Drop stale wall time
     // after a stall, and bound fast-forward by both fields and callback time.
     const fast = playbackSpeed > 1;
@@ -608,17 +771,21 @@ function animate(time) {
     const workStart = performance.now();
     let frames = 0;
     if (due) {
-      const input = buttons(pads);
+      const input = buttons(pads), blocks = [];
       do {
         check(core.run_frame(input));
-        if (playbackSpeed === 1) queueAudio();
+        // The Wasm view expires on the next frame or memory growth.
+        const samples = new Float32Array(core.memory.buffer, core.audio_buffer(), core.audio_len()).slice();
+        blocks.push(samples);
+        captureFrame(samples);
         frames++;
       } while (frames < due && (!fast || performance.now() - workStart < frameMilliseconds));
+      queueAudio(blocks, playbackSpeed);
       debt -= due;
       draw();
       if (playbackSpeed === 1) display.observeWorkload(performance.now() - workStart, frames);
     }
-    if (time - saveClock > 5000) { void save(); saveClock = time; }
+    if (time - saveClock > 5000) { void save(); checkpoint(); saveClock = time; }
   } catch (e) { void pause(); report(e); }
 }
 const maxRomBytes = 4 * 1024 * 1024 + 512;
@@ -651,8 +818,9 @@ async function requestPersistentStorage() {
 }
 
 // All sources use the same identity, core validation and battery-save lifecycle.
-async function loadCartridge(name, read, { demo, savedHash } = {}) {
+async function loadCartridge(name, read, { demo, savedHash, session } = {}) {
   if (loading || restorePending || saveBusy) return;
+  clearModifiers();
   const fromLibrary = savedHash !== undefined;
   const load = { fromLibrary };
   let sameCartridge = false;
@@ -660,9 +828,10 @@ async function loadCartridge(name, read, { demo, savedHash } = {}) {
   let focusGame = false;
   let playReplacement = false;
   loading = load;
+  rewindHold.button.disabled = true;
   updateSaveControls();
   // Keep the native popover toggle available to dismiss a pending saved selection.
-  enableSources(false, fromLibrary);
+  enableSources(false, fromLibrary && !session);
   $('play').disabled = true; $('reset').disabled = true;
   try {
     if (fromLibrary && !isRomHash(savedHash)) throw new Error('Invalid saved ROM hash');
@@ -705,20 +874,21 @@ async function loadCartridge(name, read, { demo, savedHash } = {}) {
       copyInput(data); check(core.prepare_rom());
       const restore = () => {
         if (loading !== load) return;
-        pendingCartridge = { hash, name, remember };
+        pendingCartridge = { hash, name, remember, session };
         restoreSave();
       };
       if (core.prepared_sram_len()) await lockSaves(hash, restore);
       else restore();
       if (loading !== load) return;
       if (restorePending) setStatus('Restore save before changing cartridge');
-      playReplacement = !restorePending && !operationError && !persistenceError;
+      playReplacement = !restorePending && !operationError && !persistenceError && (!session || session.playing);
     }
-    if (!demo) void requestPersistentStorage();
+    if (!demo && !session) void requestPersistentStorage();
   } catch (e) {
     if (loading !== load) return;
     if (!fromLibrary && playRequested) await pause();
     if (loading !== load) return;
+    if (session) throw e;
     setStatus(loaded ? playbackStatus() : 'Cartridge could not be loaded');
     if (fromLibrary) {
       savedLoadFailed = true;
@@ -728,6 +898,7 @@ async function loadCartridge(name, read, { demo, savedHash } = {}) {
   } finally {
     if (loading === load) {
       finishCartridgeLoad(playReplacement);
+      if (playReplacement && !session) newSession();
       if (fromLibrary && !savedLoadFailed && picker.matches(':popover-open')) {
         focusGame = picker.contains(document.activeElement);
         closePicker(focusGame);
@@ -738,7 +909,7 @@ async function loadCartridge(name, read, { demo, savedHash } = {}) {
     if (focusGame && !document.hidden) canvas.focus({ preventScroll: true });
     return;
   }
-  if (playReplacement && focusGame && isRunning()) canvas.focus({ preventScroll: true });
+  if (!session && playReplacement && focusGame && isRunning()) canvas.focus({ preventScroll: true });
 }
 const picker = $('cartridge-picker');
 picker.addEventListener('beforetoggle', event => {
@@ -1022,15 +1193,23 @@ function removeCartridge(hash, name, event) {
     }
   });
 }
+async function readCartridge(hash) {
+  const data = await libraryTransaction('roms', 'readonly', tx => tx.objectStore('roms').get(hash));
+  if (!(data instanceof Uint8Array)) throw new Error('Saved ROM bytes are missing or invalid');
+  return data;
+}
+
+async function readDemo(demo) {
+  const response = await fetch(demo.file, { mode: 'same-origin', redirect: 'error' });
+  if (!response.ok) throw new Error(`Demo download failed: HTTP ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 function selectSavedCartridge(hash, name) {
   if (loading || saveBusy || !core || isRemoving(hash)) return;
   if (restorePending) { closePicker(); $('retry-save').focus(); return; }
   void activateAudio();
-  void loadCartridge(name, async () => {
-    const data = await libraryTransaction('roms', 'readonly', tx => tx.objectStore('roms').get(hash));
-    if (!(data instanceof Uint8Array)) throw new Error('Saved ROM bytes are missing or invalid');
-    return data;
-  }, { savedHash: hash });
+  void loadCartridge(name, () => readCartridge(hash), { savedHash: hash });
 }
 
 function openLocalRom() {
@@ -1065,19 +1244,16 @@ for (const button of demoButtons) button.addEventListener('click', async () => {
     if (!document.hidden) canvas.focus({ preventScroll: true });
     return;
   }
-  await loadCartridge(demo.name, async () => {
-    const response = await fetch(demo.file, { mode: 'same-origin', redirect: 'error' });
-    if (!response.ok) throw new Error(`Demo download failed: HTTP ${response.status}`);
-    return new Uint8Array(await response.arrayBuffer());
-  }, { demo });
+  await loadCartridge(demo.name, () => readDemo(demo), { demo });
 });
 $('play').addEventListener('click', togglePlayback);
 $('reset').addEventListener('click', () => {
   if (!loaded || restorePending || loading || saveBusy) return;
   void pause();
   try {
-    check(core.reset()); draw(); clearError();
-    void activateAudio(); start();
+    clearModifiers();
+    check(core.reset()); resetHistory(); draw(); clearError();
+    void activateAudio(); start(); newSession();
     if (isRunning()) canvas.focus({ preventScroll: true });
   } catch (e) { report(e); }
 });
@@ -1149,7 +1325,7 @@ document.addEventListener('fullscreenchange', () => {
   fullscreenLabel.textContent = label;
   fullscreenButton.ariaLabel = label;
   fullscreenButton.title = label;
-  clearSpeedPointers();
+  clearModifiers();
   if (active) {
     fullscreenControls.append(stateControls);
     fullscreenControls.append(speedControls);
@@ -1180,21 +1356,24 @@ help.addEventListener('focusout', (event) => {
 function focusFromSpeedSelect() {
   if (document.activeElement === speedSelect) canvas.focus({ preventScroll: true });
 }
-speedButton.addEventListener('contextmenu', event => event.preventDefault());
-speedButton.addEventListener('pointerdown', event => {
-  if (!isRunning() || event.button !== 0) return;
-  event.preventDefault();
-  speedButton.setPointerCapture(event.pointerId);
-  focusFromSpeedSelect();
-  speedPointers.add(event.pointerId);
-  updateSpeed();
-});
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) speedButton.addEventListener(type, event => {
-  if (speedPointers.delete(event.pointerId)) updateSpeed();
-});
-speedButton.addEventListener('blur', () => {
-  speedKeys.delete('Space'); speedKeys.delete('Enter'); updateSpeed();
-});
+for (const control of modifiers) {
+  const { button, keys, pointers } = control;
+  button.addEventListener('contextmenu', event => event.preventDefault());
+  button.addEventListener('pointerdown', event => {
+    if (button.disabled || event.button !== 0) return;
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    focusFromSpeedSelect();
+    pointers.add(event.pointerId);
+    updateHolds();
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, event => {
+    if (pointers.delete(event.pointerId)) updateHolds();
+  });
+  button.addEventListener('blur', () => {
+    keys.delete('Space'); keys.delete('Enter'); updateHolds();
+  });
+}
 for (const type of ['keydown', 'keyup']) window.addEventListener(type, (event) => {
   const target = event.target;
   const inHelp = target.closest?.('#help');
@@ -1222,23 +1401,23 @@ for (const type of ['keydown', 'keyup']) window.addEventListener(type, (event) =
     }
     return;
   }
-  if (type === 'keyup' && speedKeys.delete(event.code)) {
-    event.preventDefault(); updateSpeed(); return;
+  if (type === 'keyup' && modifiers.some(control => control.keys.delete(event.code))) {
+    event.preventDefault(); updateHolds(); return;
   }
-  if (!isRunning()) return;
-  if (type === 'keydown' && (event.code === 'KeyF' ||
-      (target === speedButton && ['Enter', 'Space'].includes(event.code)))) {
+  const modifier = modifiers.find(control => event.code === control.code ||
+    (target === control.button && ['Enter', 'Space'].includes(event.code)));
+  if (type === 'keydown' && modifier && !modifier.button.disabled) {
     if (event.ctrlKey || event.altKey || event.metaKey || statePicker.open || (inHelp && help.open) ||
         target.closest?.('input, textarea, dialog, #cartridge-picker, [contenteditable]') ||
         (target.tagName === 'SELECT' && target !== speedSelect)) return;
     event.preventDefault();
     if (!event.repeat) {
       focusFromSpeedSelect();
-      speedKeys.add(event.code); updateSpeed();
+      modifier.keys.add(event.code); updateHolds();
     }
     return;
   }
-  if (!keys[event.code]) return;
+  if (!isRunning() || !keys[event.code]) return;
   const inControl = statePicker.open || (inHelp && help.open) ||
     target.closest?.('#cartridge-picker, .save-dialog, .state-controls, .fullscreen-feedback') ||
     ['INPUT', 'SELECT'].includes(target.tagName) ||
@@ -1251,7 +1430,7 @@ for (const type of ['keydown', 'keyup']) window.addEventListener(type, (event) =
 });
 window.addEventListener('blur', clearInput);
 for (const type of ['resize', 'orientationchange']) window.addEventListener(type, () => {
-  clearVirtualInput(); clearSpeedPointers();
+  clearVirtualInput(); clearModifiers();
 });
 // Each pointer owns its own mask. Releasing it never clears another pointer,
 // a keyboard key or a physical gamepad button.
@@ -1317,11 +1496,16 @@ for (const button of touchButtons) {
   button.addEventListener('blur', () => { virtualKeys.delete(button); paintVirtualInput(); });
 }
 document.addEventListener('visibilitychange', event => {
-  if (!syncPlayback(true)) return;
+  if (document.hidden) clearInput();
+  const suspended = syncPlayback(true);
+  if (document.hidden) checkpoint();
+  if (!suspended) return;
   const saved = save(event);
   if (loading) loading.savedOnSuspend = saved;
 });
-window.addEventListener('pagehide', event => { clearSpeedInput(); void save(event); });
+window.addEventListener('pagehide', event => {
+  clearInput(); flushAudio(); checkpoint(); void save(event);
+});
 
 const profileDialog = $('save-data-dialog'), profileList = $('save-profiles');
 const statePicker = $('state-picker'), stateToggle = $('choose-state'), newState = $('new-state');
@@ -1344,7 +1528,7 @@ function requireProfile(catalog, id) {
 }
 
 function updateSaveControls() {
-  const disabled = !loaded || Boolean(loading) || restorePending;
+  const disabled = !loaded || Boolean(loading) || restorePending || Boolean(preview);
   if (disabled && statePicker.open) closeStatePicker();
   const key = saveDestination(saveScope());
   updateStateTarget(key);
@@ -1380,6 +1564,7 @@ function finishSaveRestore(base, epoch) {
   check(core.commit_prepared_state());
   trackSram(base, epoch);
   clearInput();
+  resetHistory();
   flushAudio();
   persistenceError = '';
   showErrors();
@@ -1389,6 +1574,7 @@ function finishSaveRestore(base, epoch) {
   draw();
   setStatus(playbackStatus());
   updateSaveControls();
+  newSession();
 }
 
 function button(label, click, accessibleName) {
@@ -1576,6 +1762,7 @@ function selectSaveDestination(scope, key) {
   if (key) saveDestinations.set(destinationScope(scope), key);
   else saveDestinations.delete(destinationScope(scope));
   updateSaveControls();
+  checkpoint();
 }
 
 function ensureScope(scope) {
@@ -1609,8 +1796,7 @@ $('save-state').addEventListener('click', () => void saveAction(null, async () =
   const scope = saveScope();
   const destination = saveDestination(scope);
   const time = Date.now();
-  check(core.save_snapshot());
-  const snapshot = bytes(core.snapshot_buffer(), core.snapshot_len()).slice();
+  const snapshot = snapshotBytes();
   const preview = await thumbnail(core.framebuffer(), core.framebuffer_width());
   const key = await lockSaves(scope.hash, () => {
     ensureScope(scope);
@@ -1743,11 +1929,22 @@ function prepareSnapshot(snapshot) {
   check(core.prepare_snapshot());
 }
 
-function preserveSram(scope) {
+function preserveSram(scope, rewind = false) {
   const { hash, profile } = scope;
   if (!profile) return;
   const current = liveSram(), incoming = preparedSram();
   const base = readSramData(hash, profile);
+  const catalog = readProfiles(hash);
+  const record = requireProfile(catalog, profile);
+  if (rewind) {
+    // A rewind intentionally discards our future, never another writer's.
+    const { target } = activeSram;
+    if (target.id !== profile || target.base !== base || target.epoch !== record.epoch ||
+        !readPendingSram(hash, current.length, { profileId: profile }).next().done) {
+      throw new Error('Save data changed or is pending. Reopen the game before rewinding.');
+    }
+    return replaceSram(hash, catalog, record, base, incoming);
+  }
   const persisted = decodeSram(base, current.length);
   const priorImages = [{ data: current, source: 'Current game' }];
   if (persisted && !sameSram(current, persisted)) priorImages.push({ data: persisted, source: 'Last saved' });
@@ -1759,11 +1956,18 @@ function preserveSram(scope) {
   }
   const recover = priorImages.filter(({ data }) => !sameSram(data, incoming));
   for (const { data, source } of recover) recoverSram(hash, profile, data, source);
-  // Any displaced image is now durable and visible. If this write fails,
-  // both the inserted machine and the prior persisted bytes remain intact.
+  // Recovery may have changed the catalog.
+  const updated = readProfiles(hash);
+  const saved = replaceSram(hash, updated, requireProfile(updated, profile), base, incoming);
+  for (const { storage, key } of pending) {
+    // The new epoch protects the restored SRAM even if cleanup fails.
+    try { storage.removeItem(key); } catch {}
+  }
+  return { ...saved, recovered: Boolean(recover.length) };
+}
+
+function replaceSram(hash, catalog, record, base, incoming) {
   const data = encodeSram(incoming);
-  const catalog = readProfiles(hash);
-  const record = requireProfile(catalog, profile);
   const previousEpoch = record.epoch;
   // Revoke old write claims even when the bytes match. A tab can stage an
   // exit save outside the lock or in session storage this tab cannot read.
@@ -1771,7 +1975,7 @@ function preserveSram(scope) {
   writeProfiles(hash, catalog);
   if (data !== base) {
     try {
-      writeSramData(hash, profile, data);
+      writeSramData(hash, record.id, data);
     } catch (error) {
       // The SRAM write was rejected. Restore the prior epoch under the same lock
       // so tabs with the unchanged SRAM can still save to this profile.
@@ -1780,12 +1984,7 @@ function preserveSram(scope) {
       throw error;
     }
   }
-  for (const { storage, key } of pending) {
-    // Each entry is now recoverable. If cleanup fails, the new epoch still
-    // prevents the retained entry from overwriting the restored SRAM.
-    try { storage.removeItem(key); } catch {}
-  }
-  return { data, epoch: record.epoch, recovered: Boolean(recover.length) };
+  return { data, epoch: record.epoch };
 }
 
 $('load-state').addEventListener('click', () => void saveAction(null, async () => {
@@ -1870,10 +2069,99 @@ stateFile.addEventListener('change', async event => {
   });
 });
 
+// Keep the small selection synchronously, even if the page closes before
+// IndexedDB commits. A new timeline invalidates an older in-flight snapshot.
+const sessionKey = 'snes-rust:session';
+let timeline, writingCheckpoint = false, checkpointRequested = false;
+
+function newSession() {
+  timeline = crypto.randomUUID();
+  checkpoint();
+}
+
+async function checkpoint() {
+  if (!timeline || loading || restorePending) return;
+  const scope = saveScope();
+  const session = { ...scope, timeline, playing: playRequested, target: saveDestination(scope) };
+  try {
+    localStorage.setItem(sessionKey, JSON.stringify(session));
+    if (writingCheckpoint) {
+      checkpointRequested = true;
+      return;
+    }
+    writingCheckpoint = true;
+    try {
+      await writeCheckpoint({ ...scope, timeline, epoch: activeSram?.target.epoch, snapshot: snapshotBytes() });
+    } finally {
+      writingCheckpoint = false;
+      if (checkpointRequested) {
+        checkpointRequested = false;
+        void checkpoint();
+      }
+    }
+  } catch {
+    if (timeline === session.timeline && !$('save-status').textContent) {
+      $('save-status').textContent = 'Automatic resume could not be saved.';
+    }
+  }
+}
+
+// Called under the cartridge lock after native journal replay and insertion.
+// Only the validated machine changes. Resume never writes to a profile.
+function resumeMachine(session, pendingError) {
+  const { hash, profile } = saveScope();
+  const { saved, target } = session;
+  const sameProfile = session.profile === profile;
+  if (sameProfile && target) saveDestinations.set(destinationScope(session), target);
+  if (session.missingTarget && !pendingError) $('save-status').textContent = 'Selected state unavailable. New state selected.';
+  timeline = session.timeline;
+  try {
+    if (pendingError || !sameProfile || saved?.hash !== hash || saved.profile !== profile ||
+        saved.timeline !== timeline || saved.epoch !== activeProfile?.epoch) throw new Error();
+    prepareSnapshot(saved.snapshot);
+    if (profile && !sameSram(preparedSram(), liveSram())) throw new Error();
+    check(core.commit_prepared_state());
+  } catch {
+    timeline = crypto.randomUUID();
+    if (!pendingError) $('save-status').textContent = 'Could not resume the checkpoint. Opened with current save data.';
+  } finally {
+    core.discard_prepared_state();
+  }
+}
+
+async function reopenSession() {
+  const session = JSON.parse(localStorage.getItem(sessionKey));
+  if (!session) return;
+  const { hash, profile, target } = session;
+  if (!isRomHash(hash) || typeof session.playing !== 'boolean' || typeof session.timeline !== 'string') throw new Error();
+  const demo = Object.values(demos).find(item => item.hash === hash);
+  const game = demo ?? await libraryTransaction('cartridges', 'readonly', tx => tx.objectStore('cartridges').get(hash));
+  if (!game || !hasCartridgeName(game)) throw new Error();
+  session.saved = await readCheckpoint().catch(() => undefined);
+  if (target && !(Array.isArray(target) && target.length === 4 && target[0] === hash && target[1] === profile &&
+      Number.isSafeInteger(target[2]) && typeof target[3] === 'string' && await stateExists(target).catch(() => false))) {
+    session.target = undefined;
+    session.missingTarget = true;
+  }
+  await loadCartridge(game.name, () => demo ? readDemo(demo) : readCartridge(hash),
+    { demo, savedHash: demo ? undefined : hash, session });
+  const unlock = () => {
+    if (volume && isRunning() && audio?.state !== 'running') void activateAudio();
+  };
+  // Touch activation can arrive on release. Capture key presses before
+  // focused controller buttons consume them.
+  document.addEventListener('pointerup', unlock, true);
+  document.addEventListener('keydown', unlock, true);
+}
+
 try {
   const response = await fetch('snes_wasm.wasm'); if (!response.ok) throw new Error(`Wasm download failed: HTTP ${response.status}`);
   const result = await WebAssembly.instantiate(await response.arrayBuffer(), {}); core = result.instance.exports;
-  setStatus('Ready'); enableSources(true); requestAnimationFrame(animate);
+  try { await reopenSession(); }
+  catch { $('save-status').textContent = 'Could not reopen the last game. Insert a cartridge to play.'; }
+  if (!loaded) setStatus('Ready');
+  enableSources(true);
+  requestAnimationFrame(animate);
 } catch (e) { report(e); setStatus('Emulator unavailable'); enableSources(false); }
 
 navigator.serviceWorker?.register('./service-worker.js', { scope: './' })

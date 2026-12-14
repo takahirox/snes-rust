@@ -176,7 +176,7 @@ for (const mode of ['already granted', 'granted', 'denied', 'unavailable', 'reje
     await openPicker(page);
     await expect(saved(page, firstHash)).toBeVisible();
     if (mode === 'granted') {
-      await page.reload(); await ready(page);
+      await page.reload(); await expect(status(page)).toHaveText('Playing');
       await openPicker(page);
       expect(await page.evaluate(() => storageCalls)).toEqual([]);
       await selectSaved(page, firstHash, 'game.sfc');
@@ -239,8 +239,9 @@ test('remembers normalized ROMs, restores guest progress after reload and revisi
   await expect(status(page)).toHaveText('Paused');
   expect(await commits(page)).toBe(4);
 
-  await page.reload(); await ready(page);
-  expect(await page.evaluate(() => libraryReads)).toEqual([]);
+  await page.reload(); await expect(status(page)).toHaveText('Paused');
+  expect(await page.evaluate(() => libraryReads)).toEqual(['cartridges', 'roms']);
+  await page.evaluate(() => { libraryReads.length = 0; });
   await openPicker(page);
   await expect(rows(page)).toHaveCount(3);
   expect(await page.evaluate(() => libraryReads)).toEqual(['cartridges']);
@@ -252,7 +253,7 @@ test('remembers normalized ROMs, restores guest progress after reload and revisi
   await page.close();
   const revisit = await context.newPage();
   await instrument(revisit);
-  await revisit.goto(sameOrigin); await ready(revisit);
+  await revisit.goto(sameOrigin); await expect(status(revisit)).toHaveText('Playing');
   await openPicker(revisit);
   await expect(rows(revisit)).toHaveCount(3);
   await selectSaved(revisit, firstHash, 'homebrew.smc');
@@ -264,15 +265,15 @@ test('remembers normalized ROMs, restores guest progress after reload and revisi
   await expect(saved(revisit, firstHash)).toHaveCount(0);
   await expect(status(revisit)).toHaveText('Playing');
   await expect(current(revisit)).toHaveText('homebrew.smc');
-  expect(await commits(revisit)).toBe(1);
+  expect(await commits(revisit)).toBe(2);
   expect(await sram(revisit)).toBe(0x79);
   expect(await revisit.evaluate(key => localStorage.getItem(key), key)).toBe(unmodifiedSram);
   await revisit.keyboard.press('Escape');
   await importRom(revisit, 'reimported.sfc', first);
-  expect(await commits(revisit)).toBe(1);
+  expect(await commits(revisit)).toBe(2);
   await openPicker(revisit);
   await expect(saved(revisit, firstHash).getByRole('button', { name: 'reimported.sfc', exact: true })).toBeVisible();
-  await revisit.reload(); await ready(revisit);
+  await revisit.reload(); await expect(status(revisit)).toHaveText('Playing');
   await openPicker(revisit);
   await selectSaved(revisit, firstHash, 'reimported.sfc');
   await expect.poll(() => bootSave(revisit)).toBe(0x79);
@@ -375,6 +376,7 @@ for (const verified of [true, false]) {
     await openPicker(page);
     await expect(rows(page)).toHaveCount(1);
     if (!verified) await changeStoredBytes(page, firstHash, second);
+    await page.addInitScript(() => localStorage.removeItem('snes-rust:session'));
     await page.reload(); await ready(page);
     await openPicker(page);
     await delaySavedVerification(page);
@@ -488,6 +490,7 @@ for (const { width, height, count, touch, nearEdge } of [
     await expect(status(page)).toHaveText('Playing');
     expect(await commits(page)).toBe(count);
     await page.reload(); await ready(page);
+    await expect(page.locator('#save-status')).toContainText('Could not reopen');
     await openPicker(page);
     await expect(rows(page)).toHaveCount(count - 1);
     await expect(remove).toHaveCount(0);
@@ -631,7 +634,7 @@ test('a missing stored name leaves healthy cartridges visible and can be repaire
   const repaired = saved(page, secondHash).getByRole('button', { name: 'repaired.sfc', exact: true });
   await expect(repaired).toBeVisible();
 
-  await page.reload(); await ready(page);
+  await page.reload(); await expect(status(page)).toHaveText('Playing');
   await openPicker(page);
   await expect(repaired).toBeVisible();
   await expect(healthy).toBeVisible();
@@ -672,7 +675,7 @@ test('a numeric storage key sharing a filename leaves the healthy ROM playable a
   await expect(rows(page)).toHaveCount(1);
   await putStoredCartridge(page, { hash: 7, name: 'shared.sfc' }, second);
 
-  await page.reload(); await ready(page);
+  await page.reload(); await expect(status(page)).toHaveText('Playing');
   await openPicker(page);
   await expect(rows(page)).toHaveCount(2);
   const healthy = saved(page, firstHash);
@@ -689,7 +692,7 @@ test('a numeric storage key sharing a filename leaves the healthy ROM playable a
   await expect(status(page)).toHaveText('Playing');
   await expect(healthy.getByRole('button', { name: 'shared.sfc', exact: true })).toBeFocused();
 
-  await page.reload(); await ready(page);
+  await page.reload(); await expect(status(page)).toHaveText('Playing');
   await openPicker(page);
   await expect(rows(page)).toHaveCount(1);
   await expect(healthy).toBeVisible();
@@ -820,7 +823,7 @@ test('an aborted reimport only warns if the committed ROM is missing or corrupt'
   await openPicker(page);
   await expect(saved(page, firstHash)).toBeVisible();
 
-  await page.reload(); await ready(page);
+  await page.reload(); await expect(status(page)).toHaveText('Playing');
   await abortLibraryRequest(page, 'put', 'roms');
   await importRom(page, 'alias.smc', withHeader(first));
   await openPicker(page);

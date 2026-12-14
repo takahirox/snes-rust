@@ -16,7 +16,15 @@ async function boot(page, audioStartDelay = 0) {
       const result = await instantiate(...args), core = window.speedCore = result.instance.exports;
       return { instance: { exports: { ...core, run_frame(mask) {
         speedProbe.fields++; speedProbe.mask = mask; work += fieldCost;
-        return core.run_frame(mask);
+        const ok = core.run_frame(mask);
+        if (window.stereo) {
+          const pcm = new Float32Array(core.memory.buffer, core.audio_buffer(), core.audio_len());
+          for (let i = 0; i < pcm.length; i += 2) {
+            pcm[i] = ++stereo.sample / 65536;
+            pcm[i + 1] = -pcm[i];
+          }
+        }
+        return ok;
       } } } };
     };
     Object.defineProperty(navigator, 'getGamepads', { value: () => window.testPads ?? [] });
@@ -25,6 +33,16 @@ async function boot(page, audioStartDelay = 0) {
     const start = AudioBufferSourceNode.prototype.start, stop = AudioBufferSourceNode.prototype.stop;
     AudioBufferSourceNode.prototype.start = function (when = 0, ...args) {
       speedProbe.starts++;
+      const rate = this.playbackRate.value;
+      const left = this.buffer.getChannelData(0);
+      speedProbe.rate = rate;
+      speedProbe.audible = left.some(value => value !== 0);
+      speedProbe.lead = when + this.buffer.duration / rate - this.context.currentTime;
+      if (window.stereo && rate > 1) {
+        const right = this.buffer.getChannelData(1);
+        stereo.blocks.push({ duration: this.buffer.duration / rate,
+          valid: left.every((value, i) => value === stereo.sample-- / 65536 && right[i] === -value) });
+      }
       return start.call(this, when + delay, ...args);
     };
     AudioBufferSourceNode.prototype.stop = function (...args) { speedProbe.stops++; return stop.apply(this, args); };
@@ -84,8 +102,16 @@ test('speed holds scale real guest fields, drop stalled work and remember the mu
   await page.keyboard.up('f');
   await expect(page.locator('#display')).toHaveValue('pixel');
   await page.reload();
+  await expect(page.locator('#status')).toHaveText('Playing');
   await expect(select).toHaveValue('8');
   await expect(hold).toHaveAttribute('aria-pressed', 'false');
+  await advance(page, 17);
+  expect(await page.evaluate(() => speedProbe.starts)).toBe(0);
+  await page.keyboard.down('r');
+  await expect.poll(() => page.evaluate(() => window.speedGain?.context.state)).toBe('running');
+  await advance(page);
+  expect(await page.evaluate(() => speedProbe.audible)).toBe(true);
+  await page.keyboard.up('r');
 });
 
 test('mouse, keyboard and standard RT holds compose and clear across interruptions', async ({ page }) => {
@@ -157,11 +183,14 @@ test('speed changes flush real audio, preserve the volume and mute preference, a
     const { fields } = await advance(page, 125, 1000 / 60, 20);
     expect(fields).toBeGreaterThan(0);
     expect(await page.evaluate(() => speedCore.audio_len())).toBeGreaterThan(0);
-    expect(await page.evaluate(() => speedProbe.starts)).toBe(starts);
+    const during = await page.evaluate(() => speedProbe);
+    expect(during.starts).toBeGreaterThan(starts);
+    expect(during.rate).toBe(Number(await select.inputValue()));
     await expect(page.locator('#display')).toHaveValue('crt');
     await page.keyboard.up('Space'); await advance(page, 4);
     await expect(hold).toHaveAttribute('aria-pressed', 'false');
-    expect(await page.evaluate(() => speedProbe.starts)).toBeGreaterThan(starts);
+    expect(await page.evaluate(() => speedProbe.starts)).toBeGreaterThan(during.starts);
+    expect(await page.evaluate(() => speedProbe.rate)).toBe(1);
     expect(await page.evaluate(key => localStorage.getItem(key), preference)).toBe(saved);
     await expect(page.locator('#mute')).toHaveAttribute('aria-pressed', String(muted));
     await expect.poll(() => page.evaluate(() => speedGain.gain.value)).toBeCloseTo(muted ? 0 : .37, 2);
@@ -172,4 +201,141 @@ test('speed changes flush real audio, preserve the volume and mute preference, a
   await checkSound(true);
   await page.locator('#mute').click();
   await expect(page.locator('#volume')).toHaveValue('37');
+});
+
+test('every multiplier schedules game PCM at its selected pitch with bounded lead', async ({ page }) => {
+  await boot(page, 60);
+  await expect.poll(() => page.evaluate(() => speedGain.context.state)).toBe('running');
+  await page.keyboard.down('f');
+  for (const rate of [.25, .5, .75, 1.5, 2, 3, 4, 8]) {
+    await page.locator('#speed-multiplier').selectOption(String(rate));
+    const starts = await page.evaluate(() => speedProbe.starts);
+    await advance(page, 14);
+    const sound = await page.evaluate(() => speedProbe);
+    expect(sound.starts).toBeGreaterThan(starts);
+    expect(sound.audible).toBe(true);
+    expect(sound.rate).toBe(rate);
+    expect(sound.lead).toBeLessThanOrEqual(.151);
+    expect(sound.starts - sound.stops).toBeLessThanOrEqual(12);
+  }
+  await page.keyboard.up('f');
+});
+
+const screen = page => page.locator('#video').evaluate(canvas => canvas.toDataURL());
+const guest = page => page.evaluate(() => speedCore.peek(0x10));
+const rewind = page => page.locator('#hold-rewind');
+
+test('rewind previews actual fields and reversed stereo intervals, commits on release and stops at oldest', async ({ page }) => {
+  await boot(page, 60);
+  await page.locator('#mute').click();
+  await page.evaluate(() => { window.stereo = { sample: 0, blocks: [] }; });
+  await advance(page);
+  const history = [];
+  for (let i = 0; i < 3; i++) {
+    if (i) await advance(page, 8);
+    history.push({ image: await screen(page), counter: await guest(page) });
+  }
+  expect(new Set(history.map(item => item.image)).size).toBe(3);
+  await advance(page, 4);
+  const live = await guest(page);
+  await page.locator('#mute').click();
+  await page.keyboard.down('f');
+  await page.keyboard.down('r');
+  await advance(page);
+  await expect(rewind(page)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#hold-speed')).toHaveAttribute('aria-pressed', 'false');
+  expect(await screen(page)).toBe(history[2].image);
+  expect(await guest(page)).toBe(live);
+  await advance(page, 1, 29);
+  expect(await screen(page)).toBe(history[2].image);
+  await advance(page, 1, 1);
+  expect(await screen(page)).toBe(history[1].image);
+  const blocks = await page.evaluate(() => stereo.blocks);
+  expect(blocks).toHaveLength(2);
+  for (const [i, block] of blocks.entries()) {
+    expect(block.valid).toBe(true);
+    expect(block.duration).toBeCloseTo((i + 1) * .03, 3);
+  }
+  await page.keyboard.up('r');
+  await expect(rewind(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#hold-speed')).toHaveAttribute('aria-pressed', 'true');
+  expect(await guest(page)).toBe(history[1].counter);
+  expect(await screen(page)).toBe(history[1].image);
+  await page.keyboard.up('f');
+  await pad(page, [6, 7]);
+  await advance(page);
+  expect(await screen(page)).toBe(history[0].image);
+  await advance(page, 6, 60);
+  const oldest = await screen(page);
+  await advance(page, 4, 60);
+  expect(await screen(page)).toBe(oldest);
+  expect(await page.evaluate(() => speedProbe.starts - speedProbe.stops)).toBe(0);
+  await pad(page, []); await advance(page);
+  await expect(rewind(page)).toBeDisabled();
+  expect(await screen(page)).toBe(oldest);
+  await pad(page, [4, 5]); await advance(page, 4);
+  expect(await page.evaluate(() => speedProbe.mask)).toBe(0x30);
+  expect(await page.evaluate(() => speedProbe.rate)).toBe(1);
+});
+
+test('paused fullscreen rewind preserves live SRAM on write failure, then synchronizes only on release', async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => { new Uint8Array(speedCore.memory.buffer, speedCore.sram_buffer(), speedCore.sram_len())[3] = 77; });
+  await advance(page, 10);
+  await page.locator('#play').click();
+  const stored = () => page.evaluate(() => {
+    const key = Object.keys(localStorage).find(key => key.startsWith('snes-rust:sram:'));
+    return key && atob(JSON.parse(localStorage.getItem(key)).data).charCodeAt(3);
+  });
+  await expect.poll(stored).toBe(77);
+  const live = await screen(page);
+  await page.locator('#fullscreen').click();
+  await expect(page.locator(':fullscreen #hold-rewind')).toBeEnabled();
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('snes-rust:sram:')) {
+        Storage.prototype.setItem = set;
+        throw new Error('denied');
+      }
+      return set.call(this, key, value);
+    };
+  });
+  for (const fail of [true, false]) {
+    await rewind(page).hover(); await page.mouse.down();
+    await advance(page, 4, 60);
+    const earlier = await screen(page);
+    expect(earlier).not.toBe(live);
+    expect(await stored()).toBe(77);
+    await page.mouse.up();
+    await expect(rewind(page)).toHaveAttribute('aria-pressed', 'false');
+    expect(await screen(page)).toBe(fail ? live : earlier);
+    expect(await stored()).toBe(fail ? 77 : 0);
+    await expect(page.locator('#status')).toHaveText('Paused');
+    if (fail) await expect(page.locator('#error')).toContainText('denied');
+  }
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('snes-rust:sram:')))).toHaveLength(1);
+});
+
+test('a small byte budget evicts whole intervals including partial PCM, and reset clears history', async ({ page }) => {
+  // Two full smoke intervals fit in 90 KiB. Four more fields of PCM push
+  // the oldest one out even though all three compressed snapshots would fit.
+  await page.route('**/app.js', async route => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace('56 * 1024 * 1024', '90 * 1024');
+    await route.fulfill({ response, body });
+  });
+  await boot(page);
+  await advance(page, 1);
+  const expected = await screen(page);
+  await advance(page, 12);
+  await page.keyboard.down('r');
+  await advance(page, 6, 60);
+  expect(await screen(page)).toBe(expected);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect(rewind(page)).toHaveAttribute('aria-pressed', 'false');
+  expect(await screen(page)).not.toBe(expected);
+  await page.keyboard.up('r');
+  await page.locator('#reset').click();
+  await expect(rewind(page)).toBeDisabled();
 });

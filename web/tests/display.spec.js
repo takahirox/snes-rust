@@ -431,10 +431,9 @@ test('explicit Pixel and CRT preferences persist across reloads', async ({ page 
   for (const mode of ['pixel', 'crt']) {
     await choose(page, mode);
     expect(await page.evaluate(() => localStorage.getItem('snes-rust:display'))).toBe(mode);
-    await page.reload(); await expect(page.locator('#status')).toHaveText('Ready');
+    await page.reload(); await expect(page.locator('#status')).toHaveText('Playing');
     await expect(page.locator('#display')).toHaveValue(mode);
-    await expect(page.locator('#placeholder')).toBeVisible();
-    await local(page);
+    await expect(page.locator('#placeholder')).toBeHidden();
     if (mode === 'crt') await expect(page.locator('.crt-display')).toBeVisible();
     else { await expect(page.locator('.crt-display')).toHaveCount(0); await playablePixel(page); }
   }

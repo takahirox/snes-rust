@@ -65,7 +65,7 @@ test('SRAM survives reset, page reload, and copier-header ROM identity', async (
   await page.evaluate(() => { new Uint8Array(testCore.memory.buffer, testCore.sram_buffer(), testCore.sram_len())[3] = 0x79; });
   await page.locator('#reset').click();
   expect(await page.evaluate(() => new Uint8Array(testCore.memory.buffer, testCore.sram_buffer(), testCore.sram_len())[3])).toBe(0x79);
-  await page.reload(); await expect(page.locator('#status')).toHaveText('Ready');
+  await page.reload(); await expect(page.locator('#status')).toHaveText('Playing');
   await load(page, Buffer.concat([Buffer.alloc(512), fixture]), 'with-header.smc');
   expect(await page.evaluate(() => new Uint8Array(testCore.memory.buffer, testCore.sram_buffer(), testCore.sram_len())[3])).toBe(0x79);
 });
@@ -92,7 +92,7 @@ test('failed SRAM writes block cartridge changes until the save can be recovered
   await expect(page.locator('#status')).toHaveText('Playing');
   await expect(page.locator('#error')).toBeEmpty();
   expect(await page.evaluate(() => new Uint8Array(testCore.memory.buffer, testCore.sram_buffer(), testCore.sram_len())[3])).toBe(0);
-  await page.reload(); await expect(page.locator('#status')).toHaveText('Ready');
+  await page.reload(); await expect(page.locator('#status')).toHaveText('Playing');
   await load(page); await expect(page.locator('#status')).toHaveText('Playing');
   expect(await page.evaluate(() => new Uint8Array(testCore.memory.buffer, testCore.sram_buffer(), testCore.sram_len())[3])).toBe(0x79);
   // A storage failure during hashing must still block cartridge replacement.
@@ -113,7 +113,7 @@ test('failed SRAM writes block cartridge changes until the save can be recovered
   expect(await page.evaluate(() => new Uint8Array(testCore.memory.buffer, testCore.sram_buffer(), testCore.sram_len())[3])).toBe(0x48);
   await page.evaluate(() => { Storage.prototype.setItem = window.originalSetItem; });
   await page.locator('#reset').click(); await expect(page.locator('#error')).toBeEmpty();
-  await page.reload(); await expect(page.locator('#status')).toHaveText('Ready');
+  await page.reload(); await expect(page.locator('#status')).toHaveText('Playing');
   await load(page); await expect(page.locator('#status')).toHaveText('Playing');
   expect(await page.evaluate(() => new Uint8Array(testCore.memory.buffer, testCore.sram_buffer(), testCore.sram_len())[3])).toBe(0x48);
 });
@@ -137,7 +137,7 @@ test('reset and Play keep SRAM persistence failures visible and retain the save'
   await expect(page.locator('#error')).toContainText('Could not persist SRAM');
   await page.evaluate(() => { Storage.prototype.setItem = window.originalSetItem; });
   await page.locator('#reset').click(); await expect(page.locator('#error')).toBeEmpty();
-  await page.reload(); await expect(page.locator('#status')).toHaveText('Ready');
+  await page.reload(); await expect(page.locator('#status')).toHaveText('Playing');
   await load(page); await expect(page.locator('#status')).toHaveText('Playing');
   expect(await page.evaluate(() => new Uint8Array(testCore.memory.buffer, testCore.sram_buffer(), testCore.sram_len())[3])).toBe(0x79);
 });
@@ -155,6 +155,8 @@ for (const failure of ['read', 'base64', 'size']) {
       const key = Object.keys(localStorage).find(k => k.startsWith('snes-rust:sram:'));
       return key ? atob(JSON.parse(localStorage.getItem(key)).data).charCodeAt(3) : null;
     })).toBe(0x79);
+    // Inject damage before an explicit insertion, with no automatic insertion.
+    await page.addInitScript(() => localStorage.removeItem('snes-rust:session'));
     await page.reload(); await expect(page.locator('#status')).toHaveText('Ready');
     await page.evaluate((failure) => {
       window.saveKey = Object.keys(localStorage).find((k) => k.startsWith('snes-rust:sram:'));

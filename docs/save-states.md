@@ -48,7 +48,7 @@ profile where it was captured. Exported state files carry the ROM identity and
 can be added to another profile for that same ROM. Imports never replace an
 existing entry.
 
-Before changing SRAM during a state load, the player makes visible recovery
+Before changing SRAM during a manual state load, the player makes visible recovery
 profiles for any distinct live or persisted SRAM that would be displaced. It
 writes each recovery image before publishing its profile, then writes the
 restored SRAM before committing the validated machine. A failed write leaves
@@ -69,3 +69,43 @@ copy of game-native progress, which can outlast snapshot format changes.
 
 See the [Issue #180 validation record](issue-180-validation.md) for the tested
 workloads and performance measurements.
+
+## Rewind
+
+During forward play the player captures a complete snapshot every eight
+emulated fields, about 133 ms at 1×. Each snapshot owns the 32 kHz stereo PCM
+up to the next capture or the live field, even when muted or waiting for sound
+activation. Snapshots and PCM share 56 MiB of a 64 MiB RAM budget. The other
+8 MiB allows for one decoded candidate and display and audio buffers. Oldest
+intervals drop out together as the budget fills. A snapshot over 1 MiB or a
+failed capture disables rewind for that timeline. There is no time limit.
+
+Each full interval plays backward in about 60 ms. Shorter intervals take
+proportionally less time. The player draws the validated candidate while
+keeping the live machine intact. Release commits the displayed point. For
+battery saves it first checks the profile and writes the rewound SRAM under
+the cartridge lock, revoking prior write claims. A conflict, pending save
+or failed write leaves the live game and its history available. Successful
+rewind discards later play without creating a recovery profile. Only the
+committed machine can become a resume checkpoint.
+
+## Automatic resume
+
+Local storage records the ROM hash, profile, manual destination, playback
+intent and a timeline ID. IndexedDB holds one replaceable checkpoint at the
+string key `resume` in `snapshots`, outside the array keys used for manual
+states. There is no history row or thumbnail. Writes run one at a time and
+coalesce repeated requests. An aborted transaction preserves the previous
+checkpoint. Reset, load, profile change and committed rewind start new
+timelines so an old checkpoint cannot undo the change.
+
+Startup verifies the demo or remembered ROM and restores native saves first.
+The player checks the timeline, cartridge, profile and write epoch, validates
+the snapshot and compares its SRAM with the current native bytes. If they
+differ, native progress wins. The selected manual destination must still exist
+in both stores. Resume never imports a state or creates a backup profile.
+Rewind history, audio, held inputs, temporary speed and fullscreen stay out
+of storage. Keep exported backups because checkpoints are best-effort.
+
+See the [Issue #196 validation record](issue-196-validation.md) for measured
+rewind timing and the offline and save-safety checks.
