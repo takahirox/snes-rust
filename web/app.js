@@ -1626,9 +1626,6 @@ for (const control of modifiers) {
     pointers.add(event.pointerId);
     updateHolds();
   });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, event => {
-    if (pointers.delete(event.pointerId)) updateHolds();
-  });
   button.addEventListener('blur', () => {
     keys.delete('Space'); keys.delete('Enter'); updateHolds();
   });
@@ -1791,22 +1788,27 @@ touchControls.addEventListener('pointerdown', event => {
   }
   paintVirtualInput();
 });
-function releaseVirtualPointer(event) {
-  if (!virtualPointers.delete(event.pointerId)) return;
-  if (event.pointerId === stickOwner) stickOwner = undefined;
+function releaseControlPointer({ pointerId }) {
+  for (const { pointers } of modifiers) {
+    if (pointers.delete(pointerId)) updateHolds();
+  }
+  if (!virtualPointers.delete(pointerId)) return;
+  if (pointerId === stickOwner) stickOwner = undefined;
   paintVirtualInput();
 }
 // Capture can be revoked before the first move, before the browser sends
 // gotpointercapture. In that case no lostpointercapture event is guaranteed.
 window.addEventListener('pointermove', event => {
-  const pointer = virtualPointers.get(event.pointerId); if (!pointer) return;
-  if (!pointer.element.hasPointerCapture(event.pointerId)) return releaseVirtualPointer(event);
+  const pointer = virtualPointers.get(event.pointerId);
+  const owner = pointer?.element ?? modifiers.find(control => control.pointers.has(event.pointerId))?.button;
+  if (owner && !owner.hasPointerCapture(event.pointerId)) return releaseControlPointer(event);
+  if (!pointer) return;
   event.preventDefault();
   if (pointer.element === dpad) pointer.bits = directionAt(event, dpad);
   if (pointer.element === joystick) moveStick(event, pointer);
   paintVirtualInput();
 });
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(type, releaseVirtualPointer);
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(type, releaseControlPointer);
 for (const button of touchButtons) {
   button.addEventListener('keydown', event => {
     if (!['Space', 'Enter'].includes(event.code)) return;
