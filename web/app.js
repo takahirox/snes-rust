@@ -905,6 +905,7 @@ async function loadCartridge(name, read, { demo, savedHash, session } = {}) {
       }
     }
   }
+  if (!session && focusGame && mobile.matches && !document.hidden) presentation.scrollIntoView();
   if (sameCartridge) {
     if (focusGame && !document.hidden) canvas.focus({ preventScroll: true });
     return;
@@ -1255,6 +1256,7 @@ $('reset').addEventListener('click', () => {
     check(core.reset()); resetHistory(); draw(); clearError();
     void activateAudio(); start(); newSession();
     if (isRunning()) canvas.focus({ preventScroll: true });
+    if (mobile.matches) presentation.scrollIntoView();
   } catch (e) { report(e); }
 });
 $('mute').addEventListener('click', () => setVolume(volume ? 0 : lastNonzeroVolume));
@@ -1270,6 +1272,7 @@ const fullscreenFeedback = presentation.querySelector('.fullscreen-feedback');
 const toolbarSettings = document.querySelector('.toolbar-settings');
 const playbackStatusRow = document.querySelector('.playback-status');
 const touchControls = document.querySelector('.touch-controls');
+const landscapeOrientation = matchMedia('(orientation: landscape)');
 const shortLandscape = matchMedia('(orientation: landscape) and (max-height: 600px) and (max-width: 1100px)');
 const playerChrome = document.querySelectorAll('header, .toolbar, .game-entry, #retry-save');
 let gameplayFullscreen = false;
@@ -1312,10 +1315,11 @@ $('exit-fullscreen').addEventListener('click', () => {
 });
 function placeTouchControls() {
   // Match the short landscape layout in style.css, where the controller flanks the game.
-  const parent = gameplayFullscreen || shortLandscape.matches ? presentation : presentation.parentElement;
+  const parent = mobile.matches || gameplayFullscreen || shortLandscape.matches ? presentation : presentation.parentElement;
   if (touchControls.parentElement !== parent) parent.append(touchControls);
 }
-const touchLandscape = matchMedia('(pointer: coarse) and (orientation: landscape)');
+const mobile = matchMedia('(pointer: coarse)');
+const management = $('management');
 const options = $('play-options'), more = $('more-controls'), extras = $('extra-controls');
 const exit = $('exit-fullscreen'), padToggle = $('toggle-pads'), actions = $('fullscreen-actions');
 const leftTools = $('left-tools'), rightTools = $('right-tools'), audioControls = $('volume-control');
@@ -1357,100 +1361,146 @@ function showNotice() {
 const notices = new MutationObserver(showNotice);
 
 function layoutLandscape() {
-  if (!gameplayFullscreen || !touchLandscape.matches) return;
-  // Measure the safe content box. Only the two 44px-wide columns of SNES
-  // buttons constrain the picture. Secondary controls use the space left over.
+  if (!mobile.matches) return;
   const style = getComputedStyle(presentation);
   const width = presentation.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
   const height = presentation.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  const landscape = landscapeOrientation.matches;
   const hidden = presentation.classList.contains('pads-hidden');
-  const short = !hidden && height < 220;
-  // At less than five rows, More shares the shoulder row. A hidden
-  // controller needs just one column for the two stacked holds.
+  // Fit the picture first. Two 44px targets plus 4px between them set the
+  // minimum gutter. Below five rows a third column replaces the missing row.
+  const short = landscape && !hidden && height < 220;
   const minimum = hidden ? 44 : short ? 140 : 92;
   const picture = Math.min(width - 2 * minimum, height * 256 / 224);
-  const gutter = Math.floor((width - picture) / 2);
-  const side = Math.min(220, Math.max(minimum, gutter - 8));
-  // Keep three rows of tools when possible, tightening spacing on short phones.
-  const lines = Math.min(7, Math.floor(height / 44));
-  const gap = Math.min(6, Math.floor((height - lines * 44) / (lines + 1)));
-  const rows = Math.floor((height - gap) / (44 + gap)) - (hidden ? 0 : short ? 3 : 4);
-  presentation.style.setProperty('--picture-width', picture + 'px');
+  const gutter = landscape ? (width - picture) / 2 : width / 2;
+  const side = Math.min(220, Math.max(minimum, Math.floor(gutter) - (gutter >= 104 ? 4 : 0)));
+  // In portrait reserve the space below a width-fitted picture. On shorter
+  // phones cap the controller budget so the picture keeps priority.
+  const available = landscape ? height : Math.max(hidden ? 148 : 328, height - width * 224 / 256);
+  const lines = Math.max(4, Math.floor((available - (hidden ? 0 : 12)) / 44));
+  const low = !hidden && (available < 276 || (available < 320 && side < 100));
+  // A wide gutter can fit fullscreen, More, mute and slider on one
+  // line. That frees a full row for the system buttons even at 320px.
+  const compact = !hidden && (available < 276 ||
+    (available < 364 && side >= 100 && (available < 320 || side < 202)));
+  // Count the taller side. In five rows the right uses two tool rows
+  // and two face rows while the left keeps the full three-row D-pad.
+  const pads = hidden ? 0 : compact ? 4 : 5;
+  const stacked = side < 92;
+  const rows = low ? (short ? 0 : 1) : Math.min(lines - pads, stacked ? 6 : 4);
+  const spare = Math.max(0, available - (rows + pads) * 44);
+  const separation = hidden ? 0 : Math.min(24, spare, Math.max(12, spare * .7));
+  const holdGap = compact && !low ? Math.min(12, (spare - separation) / 2) : 0;
+  // Three grid gaps, row dividers and the shoulder gap. With the holds
+  // inside the right pad, count their divider as well.
+  const dividers = rows + 3 + Number(low && !compact);
+  const gap = Math.min(6, Math.floor((spare - separation - holdGap) / dividers));
+  document.querySelector('main').style.setProperty('--picture-width', picture + 'px');
+  presentation.style.setProperty('--hold-gap', holdGap + 'px');
   presentation.style.setProperty('--tools-width', side + 'px');
   presentation.style.setProperty('--tool-gap', gap + 'px');
+  presentation.style.setProperty('--system-gap', separation + 'px');
+  presentation.classList.toggle('landscape', landscape);
+  presentation.classList.toggle('compact', compact);
+  presentation.classList.toggle('low', low);
   presentation.classList.toggle('short', short);
 
-  // Budget whole rows, starting with the two holds and a way into More.
-  // Move the existing elements so their handlers, preferences and labels survive.
-  const stacked = side < 92;
-  const oneRow = rows < 2;
-  const inlineSpeed = side >= 158; // two holds and a 62px select
-  const multiplier = inlineSpeed || (side >= 62 && rows >= 3);
-  // Stacked Exit and More need two rows above the holds and optional rate.
-  const actionsLeft = oneRow || (stacked && rows < (multiplier ? 5 : 4));
-  const leftRows = rows - (stacked && actionsLeft ? 2 : 0);
-  const quick = !short && (leftRows >= 2 || side >= 140);
-  const target = quick && !stacked && rows >= 2;
-  const compactStates = rows === 2 && side >= 192; // 96px picker, two buttons and gaps
-  const volumeRow = quick && (leftRows >= 3 || compactStates);
-  const slider = volumeRow && (side >= 106 || (side >= 58 && leftRows >= 4));
-  const inlineMute = rows === 2 && !compactStates && side >= 140;
-  const directToggle = !oneRow && !stacked && (side >= 196 || rows >= (inlineSpeed ? 3 : 4));
+  // Reserve a row for both holds. Keep audio on the right, using a
+  // separate row when the slider won't fit beside the fullscreen button.
+  const holds = low ? document.querySelector('.right-controls') : rightTools;
+  if (speedControls.parentElement !== holds) holds.append(speedControls);
+  const rightRows = low ? rows + 1 : rows;
+  const inlineSpeed = side >= 158; // 44 + 44 + 62 and two gaps
+  const audioRow = !stacked && rightRows >= 3 && side >= 106;
+  const rateWithExit = audioRow && !inlineSpeed && side >= 110;
+  const moveMore = short || stacked || rateWithExit ||
+    (!audioRow && rightRows >= 3 && side < 140 && !low);
+  const audioWithExit = !short && !stacked && !audioRow && (moveMore || side >= 140);
+  const separateRate = !inlineSpeed && !rateWithExit && side >= 62 &&
+    rightRows >= (stacked ? 6 : 4);
+  const mute = audioRow || audioWithExit || (stacked && rightRows >= 4);
+  const sliderRow = audioWithExit && side < 106 && rightRows >= 3;
+  const slider = audioRow || (audioWithExit && side >= 202) ||
+    (stacked && side >= 58 && rightRows >= 5);
   const focused = document.activeElement;
-  (actionsLeft ? leftTools : rightTools).prepend(actions);
-  (short || (oneRow && quick && side < 188) ? extras : actions).prepend(exit);
-  (directToggle ? actions : extras).append(padToggle);
+  // :fullscreen changes before fullscreenchange. Keep both buttons in
+  // the same slot so the first touch cannot land on a transient layout.
+  (short ? document.querySelector('.right-controls') : actions).prepend(fullscreenButton, exit);
+  if (audioWithExit) actions.append(audioControls);
+  else if (mute) speedControls.before(audioControls);
+  else extras.append(audioControls);
+  if (sliderRow) speedControls.before($('volume'));
+  else (slider ? audioControls : extras).append($('volume'));
+  (rateWithExit ? actions : inlineSpeed || separateRate ? speedControls : extras).append(speedSelect);
+  speedControls.classList.toggle('separate-rate', separateRate);
+
+  // The left can use its extra row for playback and save profiles. In a
+  // single narrow column Save and Load themselves take two rows.
+  const quick = rows >= (stacked ? 3 : 1);
+  const single = side >= 192;
+  const target = !stacked && quick && (single || rows >= (moveMore ? 3 : 2));
+  const stateRows = stacked || (target && !single) ? 2 : 1;
+  const free = rows - (quick ? stateRows : 0);
+  const playback = free > 0 && !stacked;
+  if (short) document.querySelector('.left-controls').prepend(more);
+  else (moveMore ? management : actions).append(more);
+  (playback ? management : extras).prepend($('play'));
+  (playback && !moveMore && side >= 112 ? management : extras).append($('save-data'));
+  (free > 1 && side >= 100 ? leftTools : extras).append(padToggle);
   (quick ? leftTools : extras).append(stateControls);
   (target ? stateControls : extras).prepend(stateToggle);
-  (inlineMute ? stateControls : volumeRow ? leftTools : extras).append(audioControls);
-  (inlineMute || (volumeRow && !slider) ? extras : audioControls).append($('volume'));
-  // Reparenting a pressed button would break its pointer capture.
-  if (speedControls.parentElement !== rightTools) rightTools.append(speedControls);
-  (multiplier ? speedControls : extras).append(speedSelect);
-  leftTools.classList.toggle('compact-states', compactStates);
-  actions.classList.toggle('more-only', exit.parentElement === extras);
-  leftTools.classList.toggle('single-row', oneRow && quick);
-  actions.classList.toggle('stacked', stacked);
-  speedControls.classList.toggle('stacked', stacked);
-  speedControls.classList.toggle('separate-rate', !inlineSpeed && multiplier);
+  leftTools.classList.toggle('compact-states', single);
   if (focused !== document.body && document.activeElement !== focused) {
     restoreControlFocus(focused.getClientRects().length ? focused : more);
   }
 }
+
 const landscapeSize = new ResizeObserver(layoutLandscape);
-function placeLandscapeControls() {
-  const landscape = gameplayFullscreen && touchLandscape.matches;
-  if (presentation.classList.contains('landscape') === landscape) return;
-  presentation.classList.toggle('landscape', landscape);
-  if (landscape) {
-    extras.append($('play'), displayLabel, $('save-data'), retrySave);
-    fullscreenFeedback.append($('audio-status'), $('display-status'));
+function placePlayerControls() {
+  const touch = mobile.matches;
+  presentation.classList.toggle('mobile', touch);
+  placeTouchControls();
+  if (touch) {
+    (gameplayFullscreen ? extras : document.querySelector('.display-controls')).append(displayLabel);
+    extras.append(retrySave);
     retrySave.inert = false;
+    if (!fullscreenFeedback.contains(fullscreenStatus)) {
+      fullscreenFeedback.append($('error'), $('save-status'), fullscreenStatus, $('audio-status'), $('display-status'));
+    }
     notices.observe(fullscreenFeedback, { childList: true, subtree: true });
-    showNotice();
     layoutLandscape();
     landscapeSize.observe(presentation);
+    return;
+  }
+  landscapeSize.disconnect();
+  notices.disconnect();
+  presentation.classList.remove('landscape', 'low', 'short', 'compact');
+  actions.append(more);
+  extras.append(padToggle);
+  options.close();
+  if (options.contains(fullscreenFeedback)) presentation.append(fullscreenFeedback);
+  fullscreenControls.prepend(exit);
+  playbackStatusRow.before(fullscreenButton);
+  playbackStatusRow.append(fullscreenStatus);
+  $('reset').before($('play'));
+  document.querySelector('.display-controls').append(displayLabel);
+  document.querySelector('.cartridge-value').append($('save-data'));
+  document.querySelector('main').append($('audio-status'), $('display-status'), retrySave);
+  audioControls.append($('volume'));
+  toolbarSettings.prepend(audioControls);
+  stateControls.prepend(stateToggle);
+  speedControls.append(speedSelect);
+  if (gameplayFullscreen) {
+    fullscreenControls.append(stateControls, speedControls);
+    fullscreenFeedback.append($('error'), $('save-status'));
   } else {
-    landscapeSize.disconnect();
-    notices.disconnect();
-    options.close();
-    if (options.contains(fullscreenFeedback)) presentation.append(fullscreenFeedback);
-    fullscreenControls.prepend(exit, stateControls, speedControls);
-    stateControls.prepend(stateToggle);
-    speedControls.append(speedSelect);
-    speedControls.classList.remove('stacked', 'separate-rate');
-    audioControls.append($('volume'));
-    toolbarSettings.prepend(audioControls);
-    document.querySelector('.cartridge-value').append($('save-data'));
-    $('reset').before($('play'));
-    document.querySelector('.display-controls').append(displayLabel);
-    document.querySelector('main').append($('audio-status'), $('display-status'), retrySave);
-    retrySave.inert = gameplayFullscreen;
-    extras.append(padToggle);
-    if (gameplayFullscreen && !statePicker.open && !profileDialog.open) canvas.focus({ preventScroll: true });
+    fullscreenButton.before(stateControls);
+    toolbarSettings.prepend(speedControls);
+    playbackStatusRow.append($('save-status'));
+    $('audio-status').before($('error'));
   }
 }
-touchLandscape.addEventListener('change', placeLandscapeControls);
+mobile.addEventListener('change', placePlayerControls);
 padToggle.addEventListener('click', () => {
   options.close();
   clearVirtualInput();
@@ -1460,7 +1510,6 @@ padToggle.addEventListener('click', () => {
   (padToggle.getClientRects().length ? padToggle : more).focus({ preventScroll: true });
 });
 shortLandscape.addEventListener('change', placeTouchControls);
-placeTouchControls();
 document.addEventListener('fullscreenchange', () => {
   const active = document.fullscreenElement === presentation;
   if (active === gameplayFullscreen) return;
@@ -1470,27 +1519,11 @@ document.addEventListener('fullscreenchange', () => {
   fullscreenButton.ariaLabel = label;
   fullscreenButton.title = label;
   clearModifiers();
-  if (active) {
-    fullscreenControls.append(stateControls);
-    fullscreenControls.append(speedControls);
-    fullscreenFeedback.append($('error'), $('save-status'));
-  } else {
-    placeLandscapeControls();
-    presentation.classList.remove('pads-hidden');
-    padToggle.textContent = 'Hide touch pads';
-    // A native file chooser can leave fullscreen before returning the file.
-    if (statePicker.open && !stateView.importing) closeStatePicker();
-    fullscreenButton.before(stateControls);
-    toolbarSettings.prepend(speedControls);
-    playbackStatusRow.append($('save-status'));
-    $('audio-status').before($('error'));
-  }
-  // Keep focus and assistive technology inside the fullscreen presentation.
-  for (const element of playerChrome) element.inert = active;
   clearVirtualInput();
-  placeTouchControls();
-  placeLandscapeControls();
-  if (statePicker.open || profileDialog.open) return;
+  if (!active && statePicker.open && !stateView.importing) closeStatePicker();
+  for (const element of playerChrome) element.inert = active;
+  placePlayerControls();
+  if (statePicker.open || profileDialog.open || options.open) return;
   if (!active && fullscreenEnteredWithKeyboard) fullscreenButton.focus();
   else canvas.focus({ preventScroll: true });
 });
@@ -1852,11 +1885,11 @@ function renderProfiles() {
 }
 
 profileDialog.addEventListener('close', () => {
-  // Rotation can return Save data to the inert player chrome before dismissal.
+  // A resize can move Save data between the gutter and a closed More dialog.
   // Chromium may still focus the closing dialog until the next layout.
   const focused = document.activeElement;
-  if (gameplayFullscreen && !profileDialog.open && (focused === document.body || profileDialog.contains(focused))) {
-    restoreControlFocus(canvas);
+  if (mobile.matches && !profileDialog.open && (focused === document.body || profileDialog.contains(focused))) {
+    restoreControlFocus($('save-data'));
   }
 });
 $('save-data').addEventListener('click', () => {
@@ -2314,6 +2347,8 @@ async function reopenSession() {
   document.addEventListener('pointerup', unlock, true);
   document.addEventListener('keydown', unlock, true);
 }
+
+placePlayerControls();
 
 try {
   const response = await fetch('snes_wasm.wasm'); if (!response.ok) throw new Error(`Wasm download failed: HTTP ${response.status}`);

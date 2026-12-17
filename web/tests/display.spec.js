@@ -330,8 +330,12 @@ test.describe('retina touch layouts', () => {
         expect(r.y + r.height).toBeLessThanOrEqual(viewport.height + 1);
       }
       const c = await page.locator('#video').boundingBox(), slider = await page.locator('#volume').boundingBox();
-      expect(slider.y).toBeGreaterThanOrEqual(c.y + c.height);
-      await expect(page.locator('#volume')).toBeVisible();
+      if (viewport.width === 568) {
+        await page.locator('#more-controls').tap();
+        await expect(page.locator('#play-options #volume')).toBeVisible();
+        await page.keyboard.press('Escape');
+      } else if (viewport.width > viewport.height) expect(slider.x).toBeGreaterThanOrEqual(c.x + c.width);
+      else expect(slider.y).toBeGreaterThanOrEqual(c.y + c.height);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       const a = await page.getByRole('button', { name: 'SNES A', exact: true }).boundingBox();
       const point = { id: 1, x: a.x + a.width / 2, y: a.y + a.height / 2 };

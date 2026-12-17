@@ -127,8 +127,9 @@ Reset restarts the inserted game and starts playback, preserving SRAM.
 Hidden tabs suspend gameplay and audio. Returning resumes gameplay that was
 intended to play. An explicit Pause stays paused.
 
-**Scale** and **Display** sit with the playback controls beneath the screen. Scale
-sets the canvas width to 1×, 2× or 3×, limited by the available space. CRT is the
+**Scale** and **Display** sit beneath the player. Scale sets the canvas width
+to 1×, 2× or 3×, limited by the available space. Touch landscape and fullscreen
+fit the picture to the available screen instead. CRT is the
 default and adds subtle scanlines and horizontal softness without changing
 gameplay. An explicit Pixel or CRT choice is remembered where storage is
 available; missing, invalid or unavailable preferences use CRT.
@@ -143,13 +144,20 @@ controller available on touch devices. The selected state and speed multiplier
 carry across both modes. Press Escape or use **Exit fullscreen** to return to
 the player.
 
-In touch landscape fullscreen, hold a direction on the left and use the
-rewind or speed button on the right. **Save** overwrites the selected state,
-or creates one when **New state** is selected. Use **More** for save profiles,
-playback, display, messages and controls that do not fit beside the picture.
-**Hide touch pads** frees space for gamepad play. Choose **Show touch pads**
-to bring them back. Look in **More** on smaller screens. See the
-[landscape measurements and screenshots](docs/issue-198-validation.md).
+On touch screens, tap **Insert cartridge** over the empty screen. During
+play, scroll below the game to change cartridges, reset, adjust display
+settings or open Help. Rotate to landscape to put the controls beside the
+picture. Fullscreen uses the same arrangement.
+
+- On the left, use the D-pad, L and Select. **Save** overwrites the selected
+  state or creates one when **New state** is selected. **Save data** manages
+  the cartridge’s save profiles.
+- On the right, use A/B/X/Y, R and Start. Hold rewind or speed while moving
+  with your left thumb. Audio and the fullscreen button are on this side too.
+- Open **More** for messages and controls that do not fit. **Hide touch pads**
+  frees space for gamepad play. Choose **Show touch pads** to bring them back.
+
+See the [mobile measurements and screenshots](docs/issue-200-validation.md).
 
 ### Install and play offline
 

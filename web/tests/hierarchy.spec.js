@@ -164,14 +164,14 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 320, height: 740 
 test.describe('mobile first view', () => {
   test.use({ hasTouch: true, isMobile: true });
   for (const viewport of [{ width: 320, height: 740 }, { width: 360, height: 640 }, { width: 374, height: 640 }, { width: 667, height: 320 }, { width: 568, height: 320, safeArea: true }]) {
-    test(`all twelve controls and cartridge slot fit at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    test(`all twelve controls fit and secondary actions remain reachable at ${viewport.width}×${viewport.height}`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       if (viewport.safeArea) {
         const session = await page.context().newCDPSession(page);
         await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 44, right: 44, bottom: 21, top: 0 } });
       }
       await ready(page); await entryActions(page);
-      const targets = page.locator('header a, summary, #scale, #display, #video, #change-cartridge, #current-game, #play, [data-button]');
+      const targets = page.locator('#video, #change-cartridge, #fullscreen, #hold-speed, #hold-rewind, [data-button]');
       expect(await page.locator('[data-button]').count()).toBe(12);
       for (const target of await targets.all()) {
         await expect(target).toBeInViewport({ ratio: 1 });
@@ -182,7 +182,16 @@ test.describe('mobile first view', () => {
         }
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
-      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(viewport.height);
+      for (const item of await page.locator('header a, summary, #scale, #display, #current-game').all()) {
+        await item.scrollIntoViewIfNeeded();
+        await expect(item).toBeInViewport({ ratio: 1 });
+        if (await item.evaluate(node => node.matches('a, summary, select'))) {
+          const rect = await item.boundingBox();
+          expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(44);
+          await item.click({ trial: true });
+        }
+      }
+      await page.evaluate(() => scrollTo(0, 0));
       await page.locator('#change-cartridge').tap();
       await expect(page.getByRole('dialog', { name: 'Cartridges' })).toBeVisible();
       await page.locator('h1').tap(); await expect(page.locator('#cartridge-picker')).toBeHidden();

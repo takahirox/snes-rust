@@ -31,10 +31,10 @@ async function fingers(page) {
   const session = await page.context().newCDPSession(page), points = new Map();
   const send = type => session.send('Input.dispatchTouchEvent', { type, touchPoints: [...points].map(([id, p]) => ({ id, ...p })) });
   return {
-    async down(name, id = 1, horizontal = 0.5) {
+    async down(name, id = 1, horizontal = 0.5, vertical = 0.5) {
       const button = ['Speed', 'Rewind'].includes(name) ? page.locator('#hold-' + name.toLowerCase()) : page.getByRole('button', { name: `SNES ${name}`, exact: true });
       const r = await button.boundingBox();
-      points.set(id, { x: r.x + r.width * horizontal, y: r.y + r.height / 2 }); await send('touchStart');
+      points.set(id, { x: r.x + r.width * horizontal, y: r.y + r.height * vertical }); await send('touchStart');
     },
     async move(id, x, y) { points.set(id, { x, y }); await send('touchMove'); },
     async up(id = 1) { const point = points.get(id); points.delete(id); await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ id, ...point }] }); },
@@ -44,16 +44,15 @@ async function fingers(page) {
 async function layout(page) {
   const result = await page.evaluate(() => {
     const rect = element => { const r = element.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
-    const headerActions = [...document.querySelectorAll('header summary, header a')];
-    const playerActions = [...document.querySelectorAll('#change-cartridge, #current-game, .toolbar button, #volume, #scale, #display, #speed-multiplier')];
+    const playerActions = [...document.querySelectorAll('.mobile button:not([data-button]), .mobile select, .mobile input')]
+      .filter(el => el.getClientRects().length);
     const hitTarget = element => {
       const r = rect(element);
       return element.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
     };
-    return { width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth, scrollHeight: document.documentElement.scrollHeight,
+    return { width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth, scrollHeight: document.querySelector('.mobile').scrollHeight,
       screen: rect(document.querySelector('canvas')),
-      actions: [...headerActions, ...playerActions].map(action => ({ ...rect(action), label: action.id || action.textContent.trim() })),
-      headerHits: headerActions.map(action => ({ label: action.id || action.textContent.trim(), hit: hitTarget(action) })),
+      actions: playerActions.map(action => ({ ...rect(action), label: action.id || action.textContent.trim() })),
       buttons: [...document.querySelectorAll('[data-button]')].map(button => ({ ...rect(button), label: button.ariaLabel, hit: hitTarget(button) })) };
   });
   expect(result.scrollWidth).toBe(result.width);
@@ -63,7 +62,6 @@ async function layout(page) {
     expect(r.x, r.label).toBeGreaterThanOrEqual(0); expect(r.y, r.label).toBeGreaterThanOrEqual(0);
     expect(r.right, r.label).toBeLessThanOrEqual(result.width); expect(r.bottom, r.label).toBeLessThanOrEqual(result.height);
   }
-  for (const action of result.headerHits) expect(action.hit, action.label).toBe(true);
   for (const button of result.buttons) { expect(button.hit, button.label).toBe(true); expect(button.width).toBeGreaterThanOrEqual(44); expect(button.height).toBeGreaterThanOrEqual(44); }
   expect(result.screen.width/result.screen.height).toBeCloseTo(256/224, 3);
   return result;
@@ -86,7 +84,7 @@ test('touch speed holds alongside guest input and releases on cancellation in bo
   await multiplier.selectOption('0.5');
   for (const fullscreen of [false, true]) {
     if (fullscreen) await page.locator('#fullscreen').tap();
-    const controls = page.locator(fullscreen ? ':fullscreen #speed-controls' : '.toolbar #speed-controls');
+    const controls = page.locator(fullscreen ? ':fullscreen #speed-controls' : '.mobile:not(:fullscreen) #speed-controls');
     await expect(controls).toBeVisible();
     await expect(multiplier).toHaveValue('0.5');
     await touch.down('Speed');
@@ -103,7 +101,7 @@ test('touch speed holds alongside guest input and releases on cancellation in bo
   }
 });
 
-test('landscape fullscreen keeps direction and speed independent through release, cancellation and blur', async ({ page }) => {
+for (const fullscreen of [false, true]) test(`landscape fullscreen=${fullscreen} keeps direction and speed independent through release, cancellation and blur`, async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 360 });
   await page.addInitScript(() => {
     const start = AudioBufferSourceNode.prototype.start;
@@ -113,8 +111,21 @@ test('landscape fullscreen keeps direction and speed independent through release
     };
   });
   await boot(page);
-  await page.locator('#fullscreen').tap();
-  await page.locator(':fullscreen #speed-multiplier').selectOption('3');
+  if (fullscreen) {
+    // With unchanged emulated screen dimensions, even the frame before
+    // the app handles fullscreenchange must have the final hit targets.
+    const right = page.getByRole('button', { name: 'SNES Right', exact: true });
+    const before = await right.evaluate(button => {
+      window.addEventListener('fullscreenchange', () => {
+        window.transitionTop = button.getBoundingClientRect().top;
+      }, { capture: true, once: true });
+      return button.getBoundingClientRect().top;
+    });
+    await page.locator('#fullscreen').tap();
+    await expect.poll(() => page.evaluate(() => window.transitionTop)).toBe(before);
+    expect((await right.boundingBox()).y).toBe(before);
+  }
+  await page.locator('#right-tools #speed-multiplier').selectOption('3');
   const touch = await fingers(page), speed = page.locator('#hold-speed');
   const rate = () => page.evaluate(() => window.rate);
   for (const first of [1, 2, 'cancel', 'blur']) {
@@ -146,6 +157,47 @@ test('landscape fullscreen keeps direction and speed independent through release
   await touch.down('A');
   await expect.poll(() => controller(page)).toBe(masks.A);
   await touch.up();
+});
+
+test('thumb edges and multi-button chords never press a system button by accident', async ({ page }) => {
+  await boot(page);
+  const touch = await fingers(page);
+  for (const [width, height] of [[390, 844], [844, 390], [640, 360]]) {
+    await page.setViewportSize({ width, height });
+    await waitForAnimationFrames(page);
+    const compact = width === 640;
+    for (const [name, system] of [[compact ? 'Up' : 'Down', 'Select'], [compact ? 'X' : 'B', 'Start']]) {
+      // Start the contact about two pixels inside the edge nearest the system row.
+      await touch.down(name, 1, 0.5, compact ? .05 : .95);
+      await expect.poll(() => controller(page)).toBe(masks[name]);
+      await touch.up();
+      await expect.poll(() => controller(page)).toBe(0);
+      await touch.down(system);
+      await expect.poll(() => controller(page)).toBe(masks[system]);
+      await touch.up();
+    }
+    await touch.down('A'); await touch.down('B', 2);
+    await expect.poll(() => controller(page)).toBe(masks.A | masks.B);
+    await touch.up(1); await expect.poll(() => controller(page)).toBe(masks.B);
+    await touch.cancel(); await expect.poll(() => controller(page)).toBe(0);
+  }
+});
+
+test('rotation releases held directions and speed without resetting the player', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 360 });
+  await boot(page);
+  const touch = await fingers(page), speed = page.locator('#hold-speed');
+  await page.locator('#speed-multiplier').selectOption('3');
+  await page.locator('#mute').tap();
+  await touch.down('Right'); await touch.down('Speed', 2);
+  await expect.poll(() => controller(page)).toBe(masks.Right);
+  await expect(speed).toHaveAttribute('aria-pressed', 'true');
+  await page.setViewportSize({ width: 360, height: 640 });
+  await expect(speed).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => controller(page)).toBe(0);
+  await touch.cancel();
+  await expect(page.locator('#speed-multiplier')).toHaveValue('3');
+  await expect(page.locator('#mute')).toHaveAccessibleName('Unmute');
 });
 
 test('a gamepad leaves touch controls visible until explicitly hidden and works with pads hidden', async ({ page }) => {
@@ -413,10 +465,11 @@ test('save restore retry fits the initial 412×915 portrait viewport', async ({ 
   const warning = page.getByRole('alert');
   await expect(warning).toHaveText(/Save could not be restored.*Retry restoring the save/);
   await expect(warning).toBeInViewport({ ratio: 1 });
+  await layout(page);
+  await page.locator('#more-controls').tap();
   const retry = page.getByRole('button', { name: 'Retry restoring save' });
   await expect(retry).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => scrollY)).toBe(0);
-  await layout(page);
   await page.evaluate(() => { window.allowSaveRead = true; });
   await retry.tap();
   await expect(page.locator('#status')).toHaveText('Playing');
@@ -433,6 +486,7 @@ for (const [width, buttons] of [[667, ['A']], [424, ['Right', 'Y']]]) {
     for (const button of buttons) {
       await help.tap();
       await expect(reference).toBeVisible();
+      await page.evaluate(() => scrollTo(0, 0));
       await layout(page);
       await touch.down(button);
       await expect(reference).toBeHidden();
@@ -494,15 +548,20 @@ test('tabbing out of Help leaves playback controls unobscured at 424×320', asyn
   for (const control of [
     page.getByRole('link', { name: 'GitHub' }),
     page.locator('#video'),
-    ...await page.locator('[data-button]').all(),
+    ...await page.locator('.mobile :is(button, select, input):visible:enabled').all(),
   ]) {
     await page.keyboard.press('Tab');
     await expect(control).toBeFocused();
   }
 
-  for (const name of ['Pause', 'Reset']) {
+  await page.keyboard.press('Tab');
+  for (const name of ['Reset', 'Pause']) {
+    if (name === 'Pause') {
+      await page.locator('#more-controls').press('Enter');
+      await expect(page.locator('#play-options [autofocus]')).toBeFocused();
+      await page.keyboard.press('Tab');
+    }
     const button = page.getByRole('button', { name, exact: true });
-    await page.keyboard.press('Tab');
     await expect(button).toBeFocused();
     await expect(button).toHaveCSS('outline-style', 'solid');
     expect(await button.evaluate(el => {
@@ -522,7 +581,8 @@ test('Shionari title advances into its real story with mobile A touch', async ({
   await page.waitForTimeout(1200); const title = await scene();
   await touch.down('A'); await expect.poll(scene).not.toBe(title); await touch.up();
   await page.waitForTimeout(1000); expect(await scene()).not.toBe(title);
-  await page.setViewportSize({ width: 667, height: 320 }); await layout(page);
+  await page.setViewportSize({ width: 667, height: 320 });
+  await waitForAnimationFrames(page); await layout(page);
   await page.locator('#play').tap(); await expect(page.locator('#status')).toHaveText('Paused');
   await page.locator('#play').tap(); await expect(page.locator('#status')).toHaveText('Playing');
 });

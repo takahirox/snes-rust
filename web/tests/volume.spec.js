@@ -279,13 +279,20 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 320, height: 740 
         // Desktop hides virtual buttons.
         if (await target.isVisible()) await expect(target).toBeInViewport({ ratio: 1 });
       }
-      expect(initial[0].height).toBeGreaterThanOrEqual(44); expect(initial[0].width).toBeGreaterThanOrEqual(44);
-      expect(initial[1].width).toBeGreaterThanOrEqual(58); expect(initial[1].height).toBeGreaterThanOrEqual(44);
+      if (viewport.safeArea) {
+        await page.locator('#more-controls').tap();
+        await expect(page.locator('#play-options #volume')).toBeVisible();
+      }
+      const visible = await geometry();
+      expect(visible[0].height).toBeGreaterThanOrEqual(44); expect(visible[0].width).toBeGreaterThanOrEqual(44);
+      expect(visible[1].width).toBeGreaterThanOrEqual(58); expect(visible[1].height).toBeGreaterThanOrEqual(44);
       const bounds = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth, height: innerHeight, scrollHeight: document.documentElement.scrollHeight }));
       expect(bounds.scroll).toBe(bounds.width);
-      if (viewport.width < 1000) expect(bounds.scrollHeight).toBe(bounds.height);
+      if (viewport.width < 1000) expect(await page.locator('.mobile').evaluate(el => el.scrollHeight)).toBe(bounds.height);
+      if (viewport.safeArea) await page.keyboard.press('Escape');
       await page.screenshot({ path: testInfo.outputPath('before-cartridge.png') });
       await local(page); expect(await geometry()).toEqual(initial);
+      if (viewport.safeArea) await page.locator('#more-controls').tap();
       const r = await slider(page).boundingBox(), y = r.y + r.height / 2;
       if (viewport.width < 1000) {
         const session = await page.context().newCDPSession(page);
@@ -300,6 +307,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 320, height: 740 
       await mute(page).click();
       expect(Number(await slider(page).inputValue())).toBeGreaterThan(0);
       await expect(page.locator('#status')).toHaveText('Playing');
+      if (viewport.safeArea) await page.keyboard.press('Escape');
       const overlaps = await page.evaluate(() => {
         const audio = [...document.querySelectorAll('#mute, #volume')].map(n => n.getBoundingClientRect());
         return [...document.querySelectorAll('canvas, [data-button]')].filter(n => n.getClientRects().length).some(n => {

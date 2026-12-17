@@ -73,6 +73,9 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 320, height: 740 
       await expect(page.locator('#current-game')).toHaveText('None');
       const initial = await geometry(page);
       await load(page);
+      const inserted = await geometry(page);
+      // On touch screens the insert button moves below the player after loading.
+      expect(inserted.slice(0, 2)).toEqual(initial.slice(0, 2));
       await expect(page.locator('#placeholder')).toBeHidden();
       for (const paused of [false, true]) {
         await page.evaluate(() => { new Uint8Array(testCore.memory.buffer, testCore.sram_buffer(), testCore.sram_len())[3] = 0x79; });
@@ -88,7 +91,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 320, height: 740 
         await expect.poll(() => page.evaluate(() => testCore.peek(0x11))).toBe(0);
         await page.keyboard.up('ArrowRight');
         expect(await sram(page)).toBe(0x79);
-        expect(await geometry(page)).toEqual(initial);
+        expect(await geometry(page)).toEqual(inserted);
         await expect(page.locator('#change-cartridge')).toHaveText('Insert cartridge');
         await expect(page.locator('#current-game')).toHaveText('local.sfc');
         await page.keyboard.down('ArrowRight');
