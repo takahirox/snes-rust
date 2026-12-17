@@ -159,6 +159,36 @@ for (const fullscreen of [false, true]) test(`landscape fullscreen=${fullscreen}
   await touch.up();
 });
 
+test('touches just inside and below the speed holds never press Start or Select', async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 320 });
+  await boot(page);
+  const touch = await fingers(page);
+  for (const fullscreen of [false, true]) {
+    if (fullscreen) {
+      await page.locator('#fullscreen').tap();
+      await expect(page.locator('#fullscreen')).toHaveAttribute('aria-label', 'Exit fullscreen');
+    }
+    await waitForAnimationFrames(page);
+    for (const name of ['Rewind', 'Speed']) {
+      const hold = page.locator('#hold-' + name.toLowerCase());
+      await expect(hold).toBeEnabled();
+      await touch.down(name, 1, .5, .95);
+      await expect(hold).toHaveAttribute('aria-pressed', 'true');
+      await touch.up();
+      await expect(hold).toHaveAttribute('aria-pressed', 'false');
+      // A small overshoot must land in empty space.
+      await touch.down(name, 1, .5, 1.05);
+      await waitForAnimationFrames(page);
+      await expect(page.locator('.system.pressed')).toHaveCount(0);
+      expect(await controller(page)).toBe(0);
+      await touch.up();
+    }
+  }
+  await touch.down('Start');
+  await expect.poll(() => controller(page)).toBe(masks.Start);
+  await touch.up();
+});
+
 test('thumb edges and multi-button chords never press a system button by accident', async ({ page }) => {
   await boot(page);
   const touch = await fingers(page);

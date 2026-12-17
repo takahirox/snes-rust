@@ -903,9 +903,12 @@ async function loadCartridge(name, read, { demo, savedHash, session } = {}) {
         focusGame = picker.contains(document.activeElement);
         closePicker(focusGame);
       }
+      // Insert cartridge is below the mobile player. Bring its error notice
+      // back into view on failure unless the picker handles recovery.
+      if (!session && !savedLoadFailed && mobile.matches && !document.hidden &&
+          (focusGame || operationError || persistenceError)) presentation.scrollIntoView();
     }
   }
-  if (!session && focusGame && mobile.matches && !document.hidden) presentation.scrollIntoView();
   if (sameCartridge) {
     if (focusGame && !document.hidden) canvas.focus({ preventScroll: true });
     return;
@@ -1374,9 +1377,9 @@ function layoutLandscape() {
   const picture = Math.min(width - 2 * minimum, height * 256 / 224);
   const gutter = landscape ? (width - picture) / 2 : width / 2;
   const side = Math.min(220, Math.max(minimum, Math.floor(gutter) - (gutter >= 104 ? 4 : 0)));
-  // In portrait reserve the space below a width-fitted picture. On shorter
-  // phones cap the controller budget so the picture keeps priority.
-  const available = landscape ? height : Math.max(hidden ? 148 : 328, height - width * 224 / 256);
+  // In portrait the compact diamond fits seven rows and a 12px gap
+  // below a width-fitted picture, with no extra row for the holds.
+  const available = landscape ? height : Math.max(hidden ? 148 : 320, height - width * 224 / 256);
   const lines = Math.max(4, Math.floor((available - (hidden ? 0 : 12)) / 44));
   const low = !hidden && (available < 276 || (available < 320 && side < 100));
   // A wide gutter can fit fullscreen, More, mute and slider on one
@@ -1389,8 +1392,11 @@ function layoutLandscape() {
   const stacked = side < 92;
   const rows = low ? (short ? 0 : 1) : Math.min(lines - pads, stacked ? 6 : 4);
   const spare = Math.max(0, available - (rows + pads) * 44);
-  const separation = hidden ? 0 : Math.min(24, spare, Math.max(12, spare * .7));
-  const holdGap = compact && !low ? Math.min(12, (spare - separation) / 2) : 0;
+  // Start shares the shoulder row in compact mode. Reserve space on both
+  // sides of it before distributing any remaining height to the tool rows.
+  const holdGap = compact ? Math.min(12, low ? spare / 2 : spare - 12) : 0;
+  const tight = compact && !low && holdGap < 12;
+  const separation = hidden ? 0 : Math.min(24, spare - holdGap, Math.max(12, spare * .7));
   // Three grid gaps, row dividers and the shoulder gap. With the holds
   // inside the right pad, count their divider as well.
   const dividers = rows + 3 + Number(low && !compact);
@@ -1402,6 +1408,8 @@ function layoutLandscape() {
   presentation.style.setProperty('--system-gap', separation + 'px');
   presentation.classList.toggle('landscape', landscape);
   presentation.classList.toggle('compact', compact);
+  presentation.classList.toggle('tight', tight);
+  presentation.classList.toggle('two-face-rows', low || (tight && side < 132));
   presentation.classList.toggle('low', low);
   presentation.classList.toggle('short', short);
 
@@ -1413,14 +1421,18 @@ function layoutLandscape() {
   const inlineSpeed = side >= 158; // 44 + 44 + 62 and two gaps
   const audioRow = !stacked && rightRows >= 3 && side >= 106;
   const rateWithExit = audioRow && !inlineSpeed && side >= 110;
-  const moveMore = short || stacked || rateWithExit ||
+  // A single state row leaves room for Play, Save data and More on the
+  // left. Fullscreen, mute and the slider need only 154px without More.
+  const single = side >= 192;
+  const shareManagement = !audioRow && rows >= 2 && single && side < 202;
+  const moveMore = short || stacked || rateWithExit || shareManagement ||
     (!audioRow && rightRows >= 3 && side < 140 && !low);
   const audioWithExit = !short && !stacked && !audioRow && (moveMore || side >= 140);
   const separateRate = !inlineSpeed && !rateWithExit && side >= 62 &&
     rightRows >= (stacked ? 6 : 4);
   const mute = audioRow || audioWithExit || (stacked && rightRows >= 4);
   const sliderRow = audioWithExit && side < 106 && rightRows >= 3;
-  const slider = audioRow || (audioWithExit && side >= 202) ||
+  const slider = audioRow || (audioWithExit && side >= (moveMore ? 154 : 202)) ||
     (stacked && side >= 58 && rightRows >= 5);
   const focused = document.activeElement;
   // :fullscreen changes before fullscreenchange. Keep both buttons in
@@ -1437,7 +1449,6 @@ function layoutLandscape() {
   // The left can use its extra row for playback and save profiles. In a
   // single narrow column Save and Load themselves take two rows.
   const quick = rows >= (stacked ? 3 : 1);
-  const single = side >= 192;
   const target = !stacked && quick && (single || rows >= (moveMore ? 3 : 2));
   const stateRows = stacked || (target && !single) ? 2 : 1;
   const free = rows - (quick ? stateRows : 0);
@@ -1445,7 +1456,7 @@ function layoutLandscape() {
   if (short) document.querySelector('.left-controls').prepend(more);
   else (moveMore ? management : actions).append(more);
   (playback ? management : extras).prepend($('play'));
-  (playback && !moveMore && side >= 112 ? management : extras).append($('save-data'));
+  (playback && side >= (moveMore ? 160 : 112) ? management : extras).append($('save-data'));
   (free > 1 && side >= 100 ? leftTools : extras).append(padToggle);
   (quick ? leftTools : extras).append(stateControls);
   (target ? stateControls : extras).prepend(stateToggle);
@@ -1474,7 +1485,7 @@ function placePlayerControls() {
   }
   landscapeSize.disconnect();
   notices.disconnect();
-  presentation.classList.remove('landscape', 'low', 'short', 'compact');
+  presentation.classList.remove('landscape', 'low', 'short', 'compact', 'tight', 'two-face-rows');
   actions.append(more);
   extras.append(padToggle);
   options.close();

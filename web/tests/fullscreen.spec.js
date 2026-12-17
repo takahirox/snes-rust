@@ -54,17 +54,20 @@ async function gameplayLayout(page, { touch, safeArea, fullscreen = true, padsHi
         }
       }
     }
-    // Measure the actual closest edges, including both hardware shoulders.
+    // Measure the actual closest edges, including shoulders and both speed holds.
     const gameplay = buttons.filter(b => !/Start|Select/.test(b.name));
+    gameplay.push(...controls.filter(c => ['hold-rewind', 'hold-speed'].includes(c.name)));
     if (layout.dpad) gameplay.push(layout.dpad); // Include the diagonal touch surface.
     const usable = viewport.height - (safeArea?.top ?? 0) - (safeArea?.bottom ?? 0);
+    // Below six rows, split the remaining pixels above and below Start.
+    // Five-row layouts can also have just 4px beside the shoulder.
+    let minimum = 12;
+    if (landscape && usable < 220) minimum = Math.min(12, (usable - 176) / 2);
+    else if (landscape && usable < 276) minimum = Math.min(4, (usable - 220) / 2);
     for (const system of buttons.filter(b => /Start|Select/.test(b.name))) {
       const distances = gameplay.map(b => Math.hypot(
         Math.max(0, b.left - system.right, system.left - b.right),
         Math.max(0, b.top - system.bottom, system.top - b.bottom)));
-      // On five-row screens the horizontal shoulder gap can be as
-      // small as 4px and 221px leaves only one spare vertical pixel.
-      const minimum = landscape && usable >= 220 && usable < 276 ? Math.min(4, usable - 220) : 12;
       expect(Math.min(...distances), system.name).toBeGreaterThanOrEqual(minimum);
       if (landscape ? usable >= 390 : usable >= 800) {
         expect(Math.min(...distances)).toBeGreaterThanOrEqual(20);
@@ -358,6 +361,50 @@ test.describe('landscape touch fullscreen', () => {
     await page.locator('#change-cartridge').tap();
     await expect(page.locator('#cartridge-picker')).toBeInViewport();
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  });
+
+  test('compact tools keep Start clear of holds and use spare space for volume', async ({ page }) => {
+    await page.goto('/');
+    await selectDemo(page);
+    await expect(page.locator('#status')).toHaveText('Playing');
+    for (const [width, height] of [[667, 320], [360, 640], [280, 568], [740, 300]]) {
+      await page.setViewportSize({ width, height });
+      await waitForAnimationFrames(page);
+      for (const fullscreen of [false, true]) {
+        if (fullscreen) await page.locator('#fullscreen').tap();
+        const { controls, video } = await gameplayLayout(page, { touch: true, fullscreen });
+        if (width === 360) expect(video.width).toBe(344);
+        if (width === 740) {
+          expect(controls.map(c => c.name)).toEqual(expect.arrayContaining([
+            'play', 'save-data', 'choose-state', 'save-state', 'load-state', 'speed-multiplier', 'mute', 'volume',
+          ]));
+          await expect(page.locator('#left-tools #more-controls')).toBeVisible();
+          expect(controls.find(c => c.name === 'volume').width).toBeGreaterThanOrEqual(58);
+        }
+      }
+      await page.locator('#exit-fullscreen').tap();
+      await expect(page.locator(':fullscreen')).toHaveCount(0);
+    }
+  });
+
+  test('a failed local replacement shows the error after scrolling to Insert cartridge', async ({ page }) => {
+    await page.setViewportSize({ width: 667, height: 320 });
+    await page.goto('/');
+    await selectDemo(page);
+    await expect(page.locator('#status')).toHaveText('Playing');
+    const video = page.locator('#video'), picture = await video.boundingBox();
+    const name = await page.locator('#current-game').textContent();
+    await page.locator('#change-cartridge').tap();
+    const chooser = page.waitForEvent('filechooser');
+    await page.locator('#open-local').tap();
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    await (await chooser).setFiles({ name: 'bad.sfc', mimeType: 'application/octet-stream', buffer: Buffer.from([1, 2, 3]) });
+    await expect(page.locator('#status')).toHaveText('Paused');
+    await expect(page.locator('#error')).toContainText('Expected a 32 KiB');
+    await expect(page.locator('#error')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.fullscreen-feedback')).toHaveCSS('opacity', '1');
+    await expect(page.locator('#current-game')).toHaveText(name);
+    expect(await video.boundingBox()).toEqual(picture);
   });
 
   test('the fitted picture stays fixed through state, sound and profile changes', async ({ page }) => {

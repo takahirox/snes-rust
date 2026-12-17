@@ -635,7 +635,8 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
 
 /* Tight heights share the shoulder row but reserve a separate horizontal
    gap to the shoulder AND a vertical gap to the entire D-pad hit surface. */
-.mobile.compact:not(.low) :is(.left-controls, .right-controls) { margin-top: var(--hold-gap); }
+.mobile.compact:not(.low) .left-controls { margin-top: var(--hold-gap); }
+.mobile.compact:not(.low) .right-controls { margin-top: 12px; }
 .mobile.compact :is(.left-controls, .right-controls) {
   grid-template-columns: 1fr 1fr;
   column-gap: clamp(4px, var(--tools-width) - 88px, 24px);
@@ -645,16 +646,26 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
 .mobile.compact .right-controls .system { grid-area: 1 / 1; }
 .mobile.compact .touch-controls .system { min-width: 44px; width: min(100%, 64px); margin: 0; }
 .mobile.compact .right-controls .shoulder { grid-area: 1 / -2; }
-.mobile.low .face-buttons { grid-row: 3; grid-template: repeat(2, 44px) / repeat(2, 44px); justify-content: center; gap: 0 4px; }
-.mobile.low .face-buttons button { grid-area: auto; }
+/* Make up any missing clearance above Start by bringing the diamond's
+   rows closer. The middle buttons still occupy separate 44px columns.
+   Below three columns use the same two rows as on short screens. */
+.mobile.tight .face-buttons {
+  grid-template-rows: 44px calc(32px + var(--hold-gap)) 44px;
+  align-items: center;
+}
+/* Keep Select away from Rewind across the portrait centre line. */
+.mobile.tight:not(.landscape) .left-controls { max-width: min(164px, 100% - 12px); margin-right: 12px; }
+.mobile.two-face-rows .face-buttons { grid-template: repeat(2, 44px) / repeat(2, 44px); place-content: center; gap: 0 4px; }
+.mobile.two-face-rows .face-buttons button { grid-area: auto; }
+.mobile.low .face-buttons { grid-row: 3; }
 /* Two face rows leave the top row for the holds. With six rows in
    total even 92px gutters can keep Start and Select below both pads. */
 .mobile.low:not(.compact) .right-controls .system { grid-row: 4; }
-.mobile.low.compact .right-controls { grid-template-rows: 44px 44px auto; row-gap: 0; }
+.mobile.low.compact .right-controls { grid-template-rows: calc(44px + var(--hold-gap)) 44px auto; row-gap: 0; }
 .mobile.low.compact .right-controls :is(.shoulder, .system), .mobile.short .right-controls :is(#fullscreen, #exit-fullscreen) { grid-row: 2; }
 .mobile.low.compact .right-controls .face-buttons { margin-top: var(--system-gap); }
 .mobile.low #speed-multiplier { height: 44px; color-scheme: dark; color: white; background: #20262b; }
-.mobile.low #speed-controls { grid-column: 1 / -1; grid-row: 1; width: 100%; }
+.mobile.low #speed-controls { grid-column: 1 / -1; grid-row: 1; width: 100%; align-self: start; }
 .mobile.short :is(.left-controls, .right-controls) { grid-template-columns: 1fr 44px 1fr; column-gap: 4px; }
 .mobile.short .left-controls .system { grid-column: 3; }
 .mobile.short :is(#more-controls, #fullscreen, #exit-fullscreen) { grid-area: 1 / 2; }
