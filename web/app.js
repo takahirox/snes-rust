@@ -1013,7 +1013,7 @@ function updateRetentionWarnings() {
 $('dismiss-rom-warning').addEventListener('click', () => {
   retentionNoticeDismissed = true;
   retentionNotice.textContent = '';
-  canvas.focus({ preventScroll: true });
+  restoreControlFocus(canvas);
 });
 const libraryStores = ['cartridges', 'roms'];
 let libraryUpdates = Promise.resolve();
@@ -1363,12 +1363,15 @@ options.addEventListener('click', event => {
 
 // Keep the original live regions and full error text available in More even
 // after the non-interactive notification disappears.
-function showNotice() {
+function showNotice(changes) {
   const status = $('save-status').textContent;
-  const warning = Boolean($('error').textContent || $('audio-status').textContent || $('display-status').textContent ||
+  const warning = Boolean(retentionNotice.textContent || $('error').textContent ||
+    $('audio-status').textContent || $('display-status').textContent ||
     (status && !['State saved.', 'State loaded.'].includes(status)));
   more.classList.toggle('warning', warning);
   more.ariaLabel = warning ? 'More controls, check messages' : 'More controls';
+  // Keep an earlier ROM warning in More without crowding out later messages.
+  fullscreenFeedback.classList.toggle('rom-notice', changes.some(change => change.target === retentionNotice));
   fullscreenFeedback.classList.add('notice');
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => fullscreenFeedback.classList.remove('notice'), 3000);
@@ -1491,7 +1494,8 @@ function placePlayerControls() {
     extras.append(retrySave);
     retrySave.inert = false;
     if (!fullscreenFeedback.contains(fullscreenStatus)) {
-      fullscreenFeedback.append($('error'), $('save-status'), fullscreenStatus, $('audio-status'), $('display-status'));
+      fullscreenFeedback.append($('error'), $('rom-retention-notice'), $('save-status'),
+        fullscreenStatus, $('audio-status'), $('display-status'));
     }
     notices.observe(fullscreenFeedback, { childList: true, subtree: true });
     layoutLandscape();
@@ -1505,6 +1509,7 @@ function placePlayerControls() {
   extras.append(padToggle);
   options.close();
   if (options.contains(fullscreenFeedback)) presentation.append(fullscreenFeedback);
+  document.querySelector('header').append($('rom-retention-notice'));
   fullscreenControls.prepend(exit);
   playbackStatusRow.before(fullscreenButton);
   playbackStatusRow.append(fullscreenStatus);

@@ -22,7 +22,7 @@ p { margin: 8px 0; }
 button, select { font: inherit; border: 1px solid #c9cdce; border-radius: 8px; background: #fff; color: inherit; padding: 10px 16px; }
 button, summary { cursor: pointer; touch-action: manipulation; }
 button:disabled, .touch-controls button[aria-disabled="true"] { opacity: .42; cursor: default; }
-button:hover:enabled:not([data-button][aria-disabled="true"]) { background: #edf0ec; }
+button:hover:enabled:not([data-button][aria-disabled="true"], .mobile .system) { background: #edf0ec; }
 :focus-visible { outline: 3px solid #306e59; outline-offset: 3px; }
 .player { display: grid; grid-template-columns: minmax(0, 792px) minmax(220px, 1fr); align-items: center; gap: 16px 32px; }
 .game-presentation { display: contents; }
@@ -611,6 +611,10 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
 }
 .mobile.landscape > .fullscreen-feedback { grid-area: 1 / 2 / -1; }
 .mobile.game-presentation > .fullscreen-feedback.notice { opacity: 1; }
+/* The overlay passes touches through to the game. Dismiss the warning in More. */
+.mobile > .fullscreen-feedback #rom-retention-notice { grid-template-columns: minmax(0, 1fr); padding: 4px; }
+.mobile > .fullscreen-feedback:not(.rom-notice) #rom-retention-notice,
+.mobile > .fullscreen-feedback #dismiss-rom-warning { display: none; }
 .mobile #play-options .fullscreen-feedback { color: inherit; max-height: none; overflow: visible; }
 #play-options { padding: 8px; }
 #play-options #error { color: #a32f29; }

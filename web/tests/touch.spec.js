@@ -217,6 +217,44 @@ for (const [width, height] of [[360, 640], [667, 320]]) {
   });
 }
 
+test('Start and Select stay readable while pressed and after a tap', async ({ page }) => {
+  await boot(page);
+  const touch = await fingers(page);
+  const contrast = button => button.evaluate(el => {
+    const luminance = rgb => {
+      const [r, g, b] = rgb.match(/\d+/g).map(value => {
+        const c = Number(value) / 255;
+        return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+      });
+      return .2126 * r + .7152 * g + .0722 * b;
+    };
+    const { color, backgroundColor } = getComputedStyle(el);
+    const [dark, light] = [luminance(color), luminance(backgroundColor)].sort((a, b) => a - b);
+    return (light + .05) / (dark + .05);
+  });
+  for (const [width, height] of [[360, 640], [667, 320]]) {
+    await page.setViewportSize({ width, height });
+    for (const fullscreen of [false, true]) {
+      if (fullscreen) {
+        await page.locator('#fullscreen').tap();
+        await expect(page.locator(':fullscreen #exit-fullscreen')).toBeVisible();
+      }
+      await waitForAnimationFrames(page);
+      for (const name of ['Start', 'Select']) {
+        const button = page.getByRole('button', { name: `SNES ${name}` });
+        await touch.down(name);
+        await expect(button).toHaveClass(/pressed/);
+        expect(await contrast(button), `${name} pressed`).toBeGreaterThanOrEqual(4.5);
+        await touch.up();
+        await expect(button).not.toHaveClass(/pressed/);
+        expect(await contrast(button), `${name} after tap`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    await page.locator('#exit-fullscreen').tap();
+    await expect(page.locator(':fullscreen')).toHaveCount(0);
+  }
+});
+
 test('thumb edges and multi-button chords never press a system button by accident', async ({ page }) => {
   await boot(page);
   const touch = await fingers(page);

@@ -775,6 +775,50 @@ test('saved ROMs with copier headers must match the normalized SRAM identity', a
 test.describe('mobile save recovery', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
+  for (const [width, height] of [[360, 640], [667, 320]]) {
+    test(`failed ROM storage warns during play and in More at ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/'); await ready(page);
+      const video = page.locator('#video'), picture = await video.boundingBox();
+      const more = page.locator('#more-controls'), feedback = page.locator('.fullscreen-feedback');
+      const warning = page.locator('#rom-retention-warning');
+      await abortLibraryRequest(page, 'put', 'roms');
+      await chooseRom(page, 'unsaved.sfc', first);
+      await expect(status(page)).toHaveText('Playing');
+      await expect(warning).toContainText('Could not remember unsaved.sfc');
+      await expect(warning).toBeInViewport({ ratio: 1 });
+      await expect(feedback).toHaveCSS('opacity', '1');
+      expect(await video.boundingBox()).toEqual(picture);
+
+      if (width < height) {
+        await expect(feedback).toHaveCSS('opacity', '0');
+      } else {
+        await page.locator('#save-state').tap();
+        await expect(page.locator('#save-status')).toHaveText('State saved.');
+        await expect(page.locator('#save-status')).toBeInViewport({ ratio: 1 });
+        await expect(warning).toBeHidden();
+      }
+      await expect(more).toHaveAccessibleName(/check messages/);
+      await more.tap();
+      await expect(page.locator('#play-options #rom-retention-warning')).toContainText('reopen the file to retry');
+      await expect(warning).toBeInViewport({ ratio: 1 });
+      const close = page.getByRole('button', { name: 'Close', exact: true });
+      if (width > height) {
+        await page.getByRole('button', { name: 'Dismiss ROM storage warning' }).tap();
+        await expect(close).toBeFocused();
+        await expect(more).toHaveAccessibleName('More controls');
+      }
+      await close.tap();
+      await openPicker(page);
+      await expect(page.locator('#library-retention-warning')).toContainText('Could not remember unsaved.sfc');
+      await useChooser(page, page.locator('#open-local'), 'unsaved.sfc', first);
+      await expect(warning).toBeEmpty();
+      await expect(page.locator('#library-retention-warning')).toBeEmpty();
+      await expect(more).toHaveAccessibleName('More controls');
+      expect(await video.boundingBox()).toEqual(picture);
+    });
+  }
+
   async function blockCartridgeChange(page) {
     await page.goto('/'); await ready(page);
     await importRom(page, 'first.sfc', first);
