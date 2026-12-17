@@ -464,11 +464,11 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   .controls-reference { top: auto; bottom: 100%; width: min(320px, 100%); left: auto; right: 0; transform: none; }
   .player { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
   /* On an empty screen offer insertion in place of the placeholder. */
-  .player:has(#placeholder:not([hidden])) #change-cartridge {
+  .player:has(#placeholder:not([hidden])) #change-cartridge.over-screen {
     position: absolute; top: 50dvh; left: 50%; transform: translate(-50%, -50%);
   }
   @media (orientation: portrait) {
-    .player:has(#placeholder:not([hidden])) #change-cartridge { top: min(22dvh, 40vw); }
+    .player:has(#placeholder:not([hidden])) #change-cartridge.over-screen { top: var(--screen-center-y); }
   }
   @media (orientation: landscape) {
     .controls-reference {

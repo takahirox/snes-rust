@@ -254,6 +254,37 @@ for (const { viewport, touch, safeArea, rotate, capture } of [
   });
 }
 
+test.describe('short portrait before cartridge insertion', () => {
+  test.use({ hasTouch: true, isMobile: true });
+  for (const [width, height] of [[320, 400], [360, 420], [320, 370]]) {
+    test(`More, Fullscreen and Insert cartridge have separate tap targets at ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/');
+      const insert = page.locator('#change-cartridge');
+      await expect(insert).toBeEnabled();
+      const { screen } = await gameplayLayout(page, { touch: true, fullscreen: false });
+      const box = await insert.boundingBox();
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      expect(box.x).toBeGreaterThanOrEqual(screen.left);
+      expect(box.x + box.width).toBeLessThanOrEqual(screen.right);
+      if (screen.height >= box.height) {
+        expect(box.y).toBeGreaterThanOrEqual(screen.top);
+        expect(box.y + box.height).toBeLessThanOrEqual(screen.bottom);
+      } else {
+        expect(box.y).toBeGreaterThanOrEqual(height);
+      }
+      await page.locator('#more-controls').tap();
+      await expect(page.locator('#play-options')).toBeVisible();
+      await page.locator('#play-options').getByRole('button', { name: 'Close' }).tap();
+      await page.locator('#fullscreen').tap();
+      await page.locator(':fullscreen #exit-fullscreen').tap();
+      await expect(page.locator(':fullscreen')).toHaveCount(0);
+      await insert.tap();
+      await expect(page.locator('#cartridge-picker')).toBeVisible();
+    });
+  }
+});
+
 test.describe('320×568 portrait', () => {
   const viewport = { width: 320, height: 568 };
   test.use({ viewport, hasTouch: true, isMobile: true });
