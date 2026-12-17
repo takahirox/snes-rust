@@ -79,6 +79,27 @@ function sramMarker(page, value) {
   }, value);
 }
 
+test.describe('touch PWA', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  test('an offline relaunch restores the joystick even without a cartridge or checkpoint', async ({ page, context }) => {
+    const site = await startServer();
+    try {
+      const url = site.origin + prefix;
+      await openControlledRelease(page, url);
+      await page.getByLabel('Directional input').selectOption('floating');
+      await page.close();
+      await context.setOffline(true);
+      const reopened = await context.newPage();
+      expect((await reopened.goto(url)).fromServiceWorker()).toBe(true);
+      await expect(reopened.locator('#status')).toHaveText('Ready');
+      await expect(reopened.getByLabel('Directional input')).toHaveValue('floating');
+      await expect(reopened.getByRole('group', { name: 'Floating joystick' })).toBeVisible();
+    } finally {
+      await site.close();
+    }
+  });
+});
+
 test('Chromium sees an installable release; demos, local cartridges, SRAM and states work offline', async ({ page, context }) => {
   const site = await startServer();
   const url = site.origin + prefix;
