@@ -485,6 +485,15 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   #touch-settings label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: #58665f; font-size: 13px; }
   #touch-settings select { min-height: 44px; padding-inline: 6px; font-size: 13px; }
 }
+/* Expose the content origin as a measurable size for ResizeObserver. */
+#safe-area-origin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding-top: inherit;
+  padding-left: inherit;
+  visibility: hidden;
+}
 .game-presentation.mobile {
   display: grid;
   position: relative;
