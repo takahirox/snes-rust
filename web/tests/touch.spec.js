@@ -189,6 +189,34 @@ test('touches just inside and below the speed holds never press Start or Select'
   await touch.up();
 });
 
+for (const [width, height] of [[360, 640], [667, 320]]) {
+  test(`system button gaps reject adjusted touch targets at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await boot(page);
+    const touch = await fingers(page);
+    for (const fullscreen of [false, true]) {
+      if (fullscreen) {
+        await page.locator('#fullscreen').tap();
+        await expect(page.locator('#fullscreen')).toHaveAttribute('aria-label', 'Exit fullscreen');
+      }
+      await waitForAnimationFrames(page);
+      // In the 12px gaps, Chromium can redirect these contacts to the nearest button.
+      // Touch about 9px below Select toward the D-pad and 4px above Start toward Rewind.
+      for (const [name, vertical] of [['Select', 1.2], ['Start', -.1]]) {
+        await touch.down(name, 1, .5, vertical);
+        const frame = await page.evaluate(() => testCore.peek(0x10));
+        await expect.poll(() => page.evaluate(() => testCore.peek(0x10))).not.toBe(frame);
+        expect.soft(await controller(page), `${name} gap, fullscreen=${fullscreen}`).toBe(0);
+        await touch.up();
+        await touch.down(name);
+        await expect.poll(() => controller(page)).toBe(masks[name]);
+        await touch.up();
+        await expect.poll(() => controller(page)).toBe(0);
+      }
+    }
+  });
+}
+
 test('thumb edges and multi-button chords never press a system button by accident', async ({ page }) => {
   await boot(page);
   const touch = await fingers(page);

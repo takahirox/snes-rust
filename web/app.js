@@ -1251,7 +1251,10 @@ for (const button of demoButtons) button.addEventListener('click', async () => {
   const demo = demos[button.id];
   // Reselecting the inserted demo never reloads or changes playback state.
   if (activeHash === demo.hash) {
-    if (!document.hidden) canvas.focus({ preventScroll: true });
+    if (!document.hidden) {
+      if (mobile.matches) presentation.scrollIntoView();
+      canvas.focus({ preventScroll: true });
+    }
     return;
   }
   await loadCartridge(demo.name, () => readDemo(demo), { demo });
@@ -1676,7 +1679,14 @@ touchControls.addEventListener('pointerdown', event => {
   const button = event.target.closest('[data-button]');
   const element = dpad || button;
   if (!element) return;
-  event.preventDefault(); element.setPointerCapture(event.pointerId);
+  event.preventDefault();
+  // Browsers can retarget touches in the gaps to a nearby Start or Select button.
+  if (element.classList.contains('system')) {
+    const rect = element.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX >= rect.right ||
+        event.clientY < rect.top || event.clientY >= rect.bottom) return;
+  }
+  element.setPointerCapture(event.pointerId);
   virtualPointers.set(event.pointerId, { element, dpad: Boolean(dpad), bits: dpad ? directionAt(event, dpad) : Number(button.dataset.button) });
   paintVirtualInput();
 });

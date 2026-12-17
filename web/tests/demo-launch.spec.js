@@ -53,6 +53,24 @@ test('gesture unlocks audio before delayed fetch; concurrent and repeated demo c
   await expect(page.getByRole('button', { name: /Pause demo|Resume demo|Try demo/ })).toHaveCount(0);
 });
 
+test.describe('short mobile landscape', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 480, height: 204 } });
+
+  test('reselecting the active demo brings the scrolled player back without reloading', async ({ page }) => {
+    await selectDemo(page);
+    await expect(page.locator('#status')).toHaveText('Playing');
+    const video = page.locator('#video');
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await expect(video).not.toBeInViewport();
+    await page.locator('#change-cartridge').tap();
+    await page.locator('#demo').tap();
+    await expect(video).toBeFocused();
+    await expect(page.locator('#game-presentation')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#status')).toHaveText('Playing');
+    expect(await page.evaluate(() => launchMetrics.loads)).toBe(1);
+  });
+});
+
 for (const source of ['demo', 'local']) for (const failure of ['rejected', 'pending']) test(`${source}: audio ${failure} leaves gameplay running and audio controls can recover`, async ({ page }) => {
   const narrowLocalLaunch = source === 'local' && failure === 'rejected';
   if (narrowLocalLaunch) await page.setViewportSize({ width: 375, height: 667 });
