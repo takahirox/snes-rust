@@ -513,7 +513,7 @@ retrySave.addEventListener('click', async () => {
       if (!restorePending) {
         start();
         newSession();
-        if (isRunning()) canvas.focus({ preventScroll: true });
+        if (options.open || isRunning()) restoreControlFocus(canvas);
       }
     });
   } catch (error) { report(error); }
@@ -749,7 +749,7 @@ function animate(time) {
     for (const control of modifiers) {
       const down = triggerDown(control, pads);
       control.blocked = down && (control.blocked || !document.hasFocus() || statePicker.open ||
-        profileDialog.open || control.button.disabled);
+        profileDialog.open || options.open || control.button.disabled);
       const pressed = down && !control.blocked;
       if (pressed !== control.pressed) {
         control.pressed = pressed;
@@ -1315,6 +1315,150 @@ function placeTouchControls() {
   const parent = gameplayFullscreen || shortLandscape.matches ? presentation : presentation.parentElement;
   if (touchControls.parentElement !== parent) parent.append(touchControls);
 }
+const touchLandscape = matchMedia('(pointer: coarse) and (orientation: landscape)');
+const options = $('play-options'), more = $('more-controls'), extras = $('extra-controls');
+const exit = $('exit-fullscreen'), padToggle = $('toggle-pads'), actions = $('fullscreen-actions');
+const leftTools = $('left-tools'), rightTools = $('right-tools'), audioControls = $('volume-control');
+const displayLabel = $('display').parentElement;
+let noticeTimer;
+function restoreControlFocus(control) {
+  // Resizing can move the opener into or out of More while a dialog is open.
+  if (options.open && !options.contains(control)) control = options.querySelector('[autofocus]');
+  else if (!options.open && options.contains(control)) control = more;
+  control.focus({ preventScroll: true });
+}
+more.addEventListener('click', () => {
+  clearInput();
+  options.querySelector('.save-dialog-header').after(fullscreenFeedback);
+  options.showModal();
+});
+options.addEventListener('close', () => {
+  if (!options.open && options.contains(fullscreenFeedback)) presentation.append(fullscreenFeedback);
+});
+options.addEventListener('click', event => {
+  if (event.target !== options) return;
+  const box = options.getBoundingClientRect();
+  if (event.clientX < box.left || event.clientX > box.right ||
+      event.clientY < box.top || event.clientY > box.bottom) options.close();
+});
+
+// Keep the original live regions and full error text available in More even
+// after the non-interactive notification disappears.
+function showNotice() {
+  const status = $('save-status').textContent;
+  const warning = Boolean($('error').textContent || $('audio-status').textContent || $('display-status').textContent ||
+    (status && !['State saved.', 'State loaded.'].includes(status)));
+  more.classList.toggle('warning', warning);
+  more.ariaLabel = warning ? 'More controls, check messages' : 'More controls';
+  fullscreenFeedback.classList.add('notice');
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => fullscreenFeedback.classList.remove('notice'), 3000);
+}
+const notices = new MutationObserver(showNotice);
+
+function layoutLandscape() {
+  if (!gameplayFullscreen || !touchLandscape.matches) return;
+  // Measure the safe content box. Only the two 44px-wide columns of SNES
+  // buttons constrain the picture. Secondary controls use the space left over.
+  const style = getComputedStyle(presentation);
+  const width = presentation.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const height = presentation.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  const hidden = presentation.classList.contains('pads-hidden');
+  const short = !hidden && height < 220;
+  // At less than five rows, More shares the shoulder row. A hidden
+  // controller needs just one column for the two stacked holds.
+  const minimum = hidden ? 44 : short ? 140 : 92;
+  const picture = Math.min(width - 2 * minimum, height * 256 / 224);
+  const gutter = Math.floor((width - picture) / 2);
+  const side = Math.min(220, Math.max(minimum, gutter - 8));
+  // Keep three rows of tools when possible, tightening spacing on short phones.
+  const lines = Math.min(7, Math.floor(height / 44));
+  const gap = Math.min(6, Math.floor((height - lines * 44) / (lines + 1)));
+  const rows = Math.floor((height - gap) / (44 + gap)) - (hidden ? 0 : short ? 3 : 4);
+  presentation.style.setProperty('--picture-width', picture + 'px');
+  presentation.style.setProperty('--tools-width', side + 'px');
+  presentation.style.setProperty('--tool-gap', gap + 'px');
+  presentation.classList.toggle('short', short);
+
+  // Budget whole rows, starting with the two holds and a way into More.
+  // Move the existing elements so their handlers, preferences and labels survive.
+  const stacked = side < 92;
+  const oneRow = rows < 2;
+  const inlineSpeed = side >= 158; // two holds and a 62px select
+  const multiplier = inlineSpeed || (side >= 62 && rows >= 3);
+  // Stacked Exit and More need two rows above the holds and optional rate.
+  const actionsLeft = oneRow || (stacked && rows < (multiplier ? 5 : 4));
+  const leftRows = rows - (stacked && actionsLeft ? 2 : 0);
+  const quick = !short && (leftRows >= 2 || side >= 140);
+  const target = quick && !stacked && rows >= 2;
+  const compactStates = rows === 2 && side >= 192; // 96px picker, two buttons and gaps
+  const volumeRow = quick && (leftRows >= 3 || compactStates);
+  const slider = volumeRow && (side >= 106 || (side >= 58 && leftRows >= 4));
+  const inlineMute = rows === 2 && !compactStates && side >= 140;
+  const directToggle = !oneRow && !stacked && (side >= 196 || rows >= (inlineSpeed ? 3 : 4));
+  const focused = document.activeElement;
+  (actionsLeft ? leftTools : rightTools).prepend(actions);
+  (short || (oneRow && quick && side < 188) ? extras : actions).prepend(exit);
+  (directToggle ? actions : extras).append(padToggle);
+  (quick ? leftTools : extras).append(stateControls);
+  (target ? stateControls : extras).prepend(stateToggle);
+  (inlineMute ? stateControls : volumeRow ? leftTools : extras).append(audioControls);
+  (inlineMute || (volumeRow && !slider) ? extras : audioControls).append($('volume'));
+  // Reparenting a pressed button would break its pointer capture.
+  if (speedControls.parentElement !== rightTools) rightTools.append(speedControls);
+  (multiplier ? speedControls : extras).append(speedSelect);
+  leftTools.classList.toggle('compact-states', compactStates);
+  actions.classList.toggle('more-only', exit.parentElement === extras);
+  leftTools.classList.toggle('single-row', oneRow && quick);
+  actions.classList.toggle('stacked', stacked);
+  speedControls.classList.toggle('stacked', stacked);
+  speedControls.classList.toggle('separate-rate', !inlineSpeed && multiplier);
+  if (focused !== document.body && document.activeElement !== focused) {
+    restoreControlFocus(focused.getClientRects().length ? focused : more);
+  }
+}
+const landscapeSize = new ResizeObserver(layoutLandscape);
+function placeLandscapeControls() {
+  const landscape = gameplayFullscreen && touchLandscape.matches;
+  if (presentation.classList.contains('landscape') === landscape) return;
+  presentation.classList.toggle('landscape', landscape);
+  if (landscape) {
+    extras.append($('play'), displayLabel, $('save-data'), retrySave);
+    fullscreenFeedback.append($('audio-status'), $('display-status'));
+    retrySave.inert = false;
+    notices.observe(fullscreenFeedback, { childList: true, subtree: true });
+    showNotice();
+    layoutLandscape();
+    landscapeSize.observe(presentation);
+  } else {
+    landscapeSize.disconnect();
+    notices.disconnect();
+    options.close();
+    if (options.contains(fullscreenFeedback)) presentation.append(fullscreenFeedback);
+    fullscreenControls.prepend(exit, stateControls, speedControls);
+    stateControls.prepend(stateToggle);
+    speedControls.append(speedSelect);
+    speedControls.classList.remove('stacked', 'separate-rate');
+    audioControls.append($('volume'));
+    toolbarSettings.prepend(audioControls);
+    document.querySelector('.cartridge-value').append($('save-data'));
+    $('reset').before($('play'));
+    document.querySelector('.display-controls').append(displayLabel);
+    document.querySelector('main').append($('audio-status'), $('display-status'), retrySave);
+    retrySave.inert = gameplayFullscreen;
+    extras.append(padToggle);
+    if (gameplayFullscreen && !statePicker.open && !profileDialog.open) canvas.focus({ preventScroll: true });
+  }
+}
+touchLandscape.addEventListener('change', placeLandscapeControls);
+padToggle.addEventListener('click', () => {
+  options.close();
+  clearVirtualInput();
+  const hidden = presentation.classList.toggle('pads-hidden');
+  padToggle.textContent = hidden ? 'Show touch pads' : 'Hide touch pads';
+  layoutLandscape();
+  (padToggle.getClientRects().length ? padToggle : more).focus({ preventScroll: true });
+});
 shortLandscape.addEventListener('change', placeTouchControls);
 placeTouchControls();
 document.addEventListener('fullscreenchange', () => {
@@ -1331,6 +1475,9 @@ document.addEventListener('fullscreenchange', () => {
     fullscreenControls.append(speedControls);
     fullscreenFeedback.append($('error'), $('save-status'));
   } else {
+    placeLandscapeControls();
+    presentation.classList.remove('pads-hidden');
+    padToggle.textContent = 'Hide touch pads';
     // A native file chooser can leave fullscreen before returning the file.
     if (statePicker.open && !stateView.importing) closeStatePicker();
     fullscreenButton.before(stateControls);
@@ -1342,7 +1489,8 @@ document.addEventListener('fullscreenchange', () => {
   for (const element of playerChrome) element.inert = active;
   clearVirtualInput();
   placeTouchControls();
-  if (statePicker.open) return;
+  placeLandscapeControls();
+  if (statePicker.open || profileDialog.open) return;
   if (!active && fullscreenEnteredWithKeyboard) fullscreenButton.focus();
   else canvas.focus({ preventScroll: true });
 });
@@ -1388,6 +1536,11 @@ for (const type of ['keydown', 'keyup']) window.addEventListener(type, (event) =
     event.preventDefault();
     return;
   }
+  if (type === 'keydown' && event.key === 'Escape' && (options.open || (gameplayFullscreen && profileDialog.open))) {
+    event.preventDefault();
+    if (!event.repeat) (profileDialog.open ? profileDialog : options).close();
+    return;
+  }
   if (type === 'keydown' && event.key === 'Escape' && document.fullscreenElement === presentation) {
     event.preventDefault();
     if (!event.repeat) void toggleFullscreen();
@@ -1407,7 +1560,7 @@ for (const type of ['keydown', 'keyup']) window.addEventListener(type, (event) =
   const modifier = modifiers.find(control => event.code === control.code ||
     (target === control.button && ['Enter', 'Space'].includes(event.code)));
   if (type === 'keydown' && modifier && !modifier.button.disabled) {
-    if (event.ctrlKey || event.altKey || event.metaKey || statePicker.open || (inHelp && help.open) ||
+    if (event.ctrlKey || event.altKey || event.metaKey || options.open || statePicker.open || (inHelp && help.open) ||
         target.closest?.('input, textarea, dialog, #cartridge-picker, [contenteditable]') ||
         (target.tagName === 'SELECT' && target !== speedSelect)) return;
     event.preventDefault();
@@ -1418,7 +1571,7 @@ for (const type of ['keydown', 'keyup']) window.addEventListener(type, (event) =
     return;
   }
   if (!isRunning() || !keys[event.code]) return;
-  const inControl = statePicker.open || (inHelp && help.open) ||
+  const inControl = statePicker.open || options.open || (inHelp && help.open) ||
     target.closest?.('#cartridge-picker, .save-dialog, .state-controls, .fullscreen-feedback') ||
     ['INPUT', 'SELECT'].includes(target.tagName) ||
     (['BUTTON', 'A', 'SUMMARY'].includes(target.tagName) && ['Enter', 'Space'].includes(event.code));
@@ -1698,6 +1851,14 @@ function renderProfiles() {
   }
 }
 
+profileDialog.addEventListener('close', () => {
+  // Rotation can return Save data to the inert player chrome before dismissal.
+  // Chromium may still focus the closing dialog until the next layout.
+  const focused = document.activeElement;
+  if (gameplayFullscreen && !profileDialog.open && (focused === document.body || profileDialog.contains(focused))) {
+    restoreControlFocus(canvas);
+  }
+});
 $('save-data').addEventListener('click', () => {
   if (!activeProfile || loading || saveBusy || restorePending) return;
   profileView = {};
@@ -1890,7 +2051,7 @@ function closeStatePicker() {
   statePicker.close();
   clearHistory(stateView);
   stateView = undefined;
-  stateToggle.focus({ preventScroll: true });
+  restoreControlFocus(stateToggle);
 }
 
 stateToggle.addEventListener('click', () => {

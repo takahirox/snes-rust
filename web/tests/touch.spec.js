@@ -32,7 +32,7 @@ async function fingers(page) {
   const send = type => session.send('Input.dispatchTouchEvent', { type, touchPoints: [...points].map(([id, p]) => ({ id, ...p })) });
   return {
     async down(name, id = 1, horizontal = 0.5) {
-      const button = name === 'Speed' ? page.locator('#hold-speed') : page.getByRole('button', { name: `SNES ${name}`, exact: true });
+      const button = ['Speed', 'Rewind'].includes(name) ? page.locator('#hold-' + name.toLowerCase()) : page.getByRole('button', { name: `SNES ${name}`, exact: true });
       const r = await button.boundingBox();
       points.set(id, { x: r.x + r.width * horizontal, y: r.y + r.height / 2 }); await send('touchStart');
     },
@@ -101,6 +101,73 @@ test('touch speed holds alongside guest input and releases on cancellation in bo
     await expect(speed).toHaveAttribute('aria-pressed', 'false');
     await expect.poll(() => controller(page)).toBe(0);
   }
+});
+
+test('landscape fullscreen keeps direction and speed independent through release, cancellation and blur', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer.getChannelData(0).some(sample => sample !== 0)) window.rate = this.playbackRate.value;
+      return start.apply(this, args);
+    };
+  });
+  await boot(page);
+  await page.locator('#fullscreen').tap();
+  await page.locator(':fullscreen #speed-multiplier').selectOption('3');
+  const touch = await fingers(page), speed = page.locator('#hold-speed');
+  const rate = () => page.evaluate(() => window.rate);
+  for (const first of [1, 2, 'cancel', 'blur']) {
+    await touch.down('Right');
+    await touch.down('Speed', 2);
+    await expect.poll(rate).toBe(3);
+    await expect.poll(() => controller(page)).toBe(masks.Right);
+    const frame = await page.evaluate(() => testCore.peek(0x10));
+    await expect.poll(() => page.evaluate(() => testCore.peek(0x10))).not.toBe(frame);
+    expect(await controller(page)).toBe(masks.Right);
+    await expect(speed).toHaveAttribute('aria-pressed', 'true');
+    if (first === 'blur') await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    else if (first === 'cancel') await touch.cancel();
+    else {
+      await touch.up(first);
+      await expect.poll(() => controller(page)).toBe(first === 1 ? 0 : masks.Right);
+      await expect(speed).toHaveAttribute('aria-pressed', String(first === 1));
+      await touch.up(3 - first);
+    }
+    await expect(speed).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(rate).toBe(1);
+    await expect.poll(() => controller(page)).toBe(0);
+    if (first === 'blur') await touch.cancel();
+  }
+  await touch.down('Rewind');
+  await expect(page.locator('#hold-rewind')).toHaveAttribute('aria-pressed', 'true');
+  await touch.up();
+  await expect(page.locator('#hold-rewind')).toHaveAttribute('aria-pressed', 'false');
+  await touch.down('A');
+  await expect.poll(() => controller(page)).toBe(masks.A);
+  await touch.up();
+});
+
+test('a gamepad leaves touch controls visible until explicitly hidden and works with pads hidden', async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 320 });
+  await boot(page);
+  await page.locator('#fullscreen').tap();
+  await page.evaluate(() => { window.testPads = [{ mapping: 'standard', axes: [-1, 0], buttons: [] }]; });
+  await expect.poll(() => controller(page)).toBe(masks.Left);
+  const dpad = page.locator(':fullscreen .dpad'), video = page.locator('#video');
+  await expect(dpad).toBeVisible();
+  const picture = await video.boundingBox();
+  await page.locator('#more-controls').tap();
+  await page.getByRole('button', { name: 'Hide touch pads' }).tap();
+  await expect(dpad).toBeHidden();
+  expect((await video.boundingBox()).width).toBeGreaterThan(picture.width);
+  await page.keyboard.down('KeyZ');
+  await expect.poll(() => controller(page)).toBe(masks.Left | masks.B);
+  await page.keyboard.up('KeyZ');
+  await page.locator('#more-controls').tap();
+  await page.getByRole('button', { name: 'Show touch pads' }).tap();
+  await expect(dpad).toBeVisible();
+  expect(await video.boundingBox()).toEqual(picture);
 });
 
 test('Reset releases captured touch and keyboard input, then accepts all twelve buttons without Play', async ({ page }) => {

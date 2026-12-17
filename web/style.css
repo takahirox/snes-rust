@@ -409,36 +409,6 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
     }
     .fullscreen-controls #speed-multiplier { width: 56px; }
   }
-  @media (orientation: landscape) {
-    .game-presentation:fullscreen {
-      grid-template: minmax(0, 1fr) auto auto / var(--controller-width) minmax(0, 1fr) var(--controller-width);
-      column-gap: 8px;
-    }
-    .game-presentation:fullscreen .screen { grid-area: 1 / 2; }
-    .game-presentation:fullscreen .fullscreen-feedback { grid-area: 2 / 2; }
-    .game-presentation:fullscreen .fullscreen-controls { grid-area: 3 / 1 / 4 / -1; }
-    .game-presentation:fullscreen .touch-controls { display: contents; }
-    .game-presentation:fullscreen :is(.left-controls, .right-controls) {
-      align-self: center;
-      grid-template-columns: minmax(44px, 1fr) minmax(44px, 72px);
-      gap: 4px;
-    }
-    /* Give both controller columns the space above the bottom controls. */
-    .game-presentation:fullscreen .left-controls { grid-area: 1 / 1 / 3 / 2; }
-    .game-presentation:fullscreen .right-controls { grid-area: 1 / 3 / 3 / 4; }
-    .game-presentation:fullscreen :is(.dpad, .face-buttons) {
-      grid-column: 1 / -1;
-      grid-template-columns: 44px minmax(0, 1fr) 44px;
-      justify-items: center;
-      width: 100%;
-    }
-    .game-presentation:fullscreen .system { grid-area: 1 / 2; min-width: 44px; width: 100%; }
-    @media (max-height: 300px) {
-      #exit-fullscreen span { display: none; }
-      .game-presentation:fullscreen .fullscreen-controls { padding-top: 0; row-gap: 2px; }
-      .game-presentation:fullscreen :is(.left-controls, .right-controls) { row-gap: 0; }
-    }
-  }
 }
 
 .save-dialog [role="status"]:empty { display: none; }
@@ -507,3 +477,129 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   .state-list li { grid-template-columns: minmax(0, 1fr) auto; }
   .state-list .state-option { grid-row: span 2; align-self: stretch; }
 }
+
+/* Touch landscape fullscreen. The middle track is the fitted video. Nothing
+   in the side tracks, including live messages, can change its dimensions. */
+#left-tools, #right-tools { display: none; }
+.game-presentation:fullscreen.landscape {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  grid-template: 1fr auto auto 1fr / minmax(0, 1fr) var(--picture-width) minmax(0, 1fr);
+  row-gap: var(--tool-gap);
+  overflow: hidden;
+}
+.landscape:fullscreen .screen { grid-area: 1 / 2 / -1; }
+.landscape:fullscreen :is(.fullscreen-controls, .touch-controls) { display: contents; }
+.landscape:fullscreen.pads-hidden { grid-template-rows: 1fr auto 1fr; }
+.landscape:fullscreen.pads-hidden .touch-controls { display: none; }
+.landscape :is(#left-tools, #right-tools, .left-controls, .right-controls) {
+  width: var(--tools-width);
+  justify-self: center;
+  gap: var(--tool-gap) 4px;
+}
+.landscape :is(#left-tools, #right-tools) {
+  display: flex;
+  flex-direction: column;
+  align-self: end;
+  grid-row: 2;
+}
+.landscape :is(.left-controls, .right-controls) {
+  grid-row: 3;
+  grid-template-columns: repeat(2, minmax(44px, 1fr));
+  max-width: 164px;
+}
+.landscape :is(#left-tools, .left-controls) { grid-column: 1; }
+.landscape :is(#right-tools, .right-controls) { grid-column: 3; }
+.landscape .system { grid-area: 1 / 2; width: 100%; min-width: 44px; }
+.landscape :is(.dpad, .face-buttons) {
+  grid-column: 1 / -1;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  justify-items: center;
+  width: 100%;
+  max-width: 144px;
+}
+.landscape .touch-controls button { font-size: 14px; }
+.landscape .touch-controls .system { font-size: 12px; }
+.landscape .fullscreen-controls :is(button, select), #play-options :is(button, select) {
+  height: 44px;
+  min-width: 44px;
+  padding: 0 2px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.landscape #exit-fullscreen span { display: none; }
+.landscape .fullscreen-controls :is(button, select):focus-visible { outline-offset: -3px; outline-color: #8ee4bf; }
+.landscape :is(#fullscreen-actions, .state-controls, #speed-controls, #volume-control) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--tool-gap) 4px;
+}
+.landscape .fullscreen-controls button { flex: 1 0 44px; }
+.landscape #toggle-pads { flex-basis: min(100%, 100px); }
+.landscape .fullscreen-controls #choose-state { flex-basis: 100%; }
+.landscape .compact-states #choose-state { flex-basis: 96px; }
+.landscape #left-tools.single-row { flex-direction: row; }
+.landscape .single-row > div { flex: 1; }
+.landscape .fullscreen-controls #save-state { border-color: #77ba9d; color: #aff1d1; }
+.landscape #mute { flex: 0 0 44px; display: grid; place-items: center; }
+.landscape #volume { flex: 1 0 58px; width: 58px; accent-color: #77ba9d; }
+.landscape #hold-rewind { margin: 0; }
+.landscape #speed-multiplier { width: 62px; border-radius: 8px; border-inline-start: 1px solid #727c82; }
+.landscape .separate-rate #speed-multiplier { order: -1; width: 100%; }
+.landscape .fullscreen-controls .stacked { flex-direction: column; }
+.landscape #speed-controls button[aria-pressed="true"] { background: #285e4b; border-color: #77ba9d; }
+.landscape #more-controls.warning { color: #ffdf9c; border-color: #ffb04a; }
+.landscape #more-controls.warning::after { content: "!"; }
+.landscape:fullscreen > .fullscreen-feedback {
+  grid-area: 1 / 2 / -1;
+  z-index: 1;
+  align-self: start;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 8px;
+  padding-inline: 6px;
+  background: #111d;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+}
+.landscape:fullscreen > .fullscreen-feedback.notice { opacity: 1; }
+.landscape:fullscreen #play-options .fullscreen-feedback {
+  color: inherit; max-height: none; overflow: visible;
+}
+#play-options { padding: 8px; }
+#play-options #error { color: #a32f29; }
+#extra-controls {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 6px; margin-top: 6px;
+}
+#extra-controls > :is(button, select, div, input, label) { flex: 1 0 112px; }
+#extra-controls #exit-fullscreen { order: -3; }
+#extra-controls #choose-state { order: -2; }
+#extra-controls .state-controls { order: -1; }
+#extra-controls .state-controls button { flex: 1; }
+#extra-controls label { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+#extra-controls label select { flex: 1; }
+.landscape:fullscreen > .fullscreen-feedback :is(#audio-status, #display-status) { color: #ffdf9c; font-size: 12px; }
+#extra-controls #volume-control { min-width: 112px; }
+#extra-controls #volume { width: 66px; }
+#extra-controls #speed-multiplier { border-inline-start: 1px solid #c9cdce; }
+.landscape .save-dialog button { min-width: 44px; min-height: 44px; }
+.landscape .state-list { min-height: min(104px, 32dvh); }
+.landscape #state-picker .save-dialog { font-size: 12px; }
+.landscape .single-row #fullscreen-actions.more-only { flex: 0 0 44px; }
+.landscape .fullscreen-controls #hold-speed { border-radius: 8px; }
+/* Below five rows, share the shoulder row with More and pack X/Y/A/B
+   into two rows. The D-pad keeps its diagonal touch surface. */
+.landscape.short #left-tools {
+  grid-area: 3 / 1;
+  align-self: start;
+  width: 44px;
+  z-index: 1;
+}
+.landscape.short .left-controls { grid-template-columns: 1fr 44px 1fr; }
+.landscape.short .left-controls .system { grid-column: 3; }
+.landscape.short .face-buttons { grid-template: repeat(2, 44px) / repeat(2, 44px); justify-content: center; gap: 0 4px; }
+.landscape.short .face-buttons button { grid-area: auto; }
+.landscape.short #right-tools { grid-area: 3 / 3; align-self: start; z-index: 1; }
+.landscape.short .right-controls { padding-top: calc(44px + var(--tool-gap)); }

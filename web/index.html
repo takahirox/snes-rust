@@ -67,8 +67,23 @@
         </div>
         <div class="fullscreen-controls">
           <button id="exit-fullscreen" aria-label="Exit fullscreen">Exit<span> fullscreen</span></button>
+          <div id="right-tools">
+            <div id="fullscreen-actions">
+              <button id="more-controls" aria-haspopup="dialog" aria-controls="play-options">More</button>
+            </div>
+          </div>
+          <div id="left-tools"></div>
         </div>
         <div class="fullscreen-feedback"></div>
+        <dialog id="play-options" class="save-dialog" aria-labelledby="options-title">
+          <div class="save-dialog-header">
+            <h2 id="options-title">Game controls</h2>
+            <form method="dialog"><button autofocus>Close</button></form>
+          </div>
+          <div id="extra-controls">
+            <button id="toggle-pads">Hide touch pads</button>
+          </div>
+        </dialog>
         <dialog id="state-picker" aria-labelledby="state-picker-title">
           <div id="state-picker-backdrop" aria-hidden="true"></div>
           <div class="save-dialog">

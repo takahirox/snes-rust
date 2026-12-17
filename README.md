@@ -139,10 +139,17 @@ continues automatically; choose CRT again to retry. See the
 [CRT-default validation](docs/issue-147-validation.md).
 
 **Fullscreen** fits the game image to the screen and keeps the on-screen
-controller available on touch devices. The bottom controls include the same
-rewind and speed controls, save-state picker, **Save**, and **Load**. The selected state
-and speed multiplier carry across both modes.
-Press Escape or use **Exit fullscreen** to return to the player.
+controller available on touch devices. The selected state and speed multiplier
+carry across both modes. Press Escape or use **Exit fullscreen** to return to
+the player.
+
+In touch landscape fullscreen, hold a direction on the left and use the
+rewind or speed button on the right. **Save** overwrites the selected state,
+or creates one when **New state** is selected. Use **More** for save profiles,
+playback, display, messages and controls that do not fit beside the picture.
+**Hide touch pads** frees space for gamepad play. Choose **Show touch pads**
+to bring them back. Look in **More** on smaller screens. See the
+[landscape measurements and screenshots](docs/issue-198-validation.md).
 
 ### Install and play offline
 
