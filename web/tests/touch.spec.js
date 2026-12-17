@@ -228,6 +228,41 @@ for (const hold of ['Speed', 'Rewind']) test(`releasing ${hold} after opening Mo
   expect(await page.evaluate(() => Boolean(window.dialogTapped))).toBe(false);
 });
 
+for (const hold of ['Speed', 'Rewind']) test(`${hold} releases when capture is revoked before the first move`, async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 360 });
+  await boot(page);
+  await page.locator('#directional-input').selectOption('fixed');
+  const touch = await fingers(page), button = page.locator('#hold-' + hold.toLowerCase());
+  const screen = await page.locator('#video').boundingBox();
+  await expect(button).toBeEnabled();
+  await touch.down('Stick', 1, .9);
+  await expect.poll(() => controller(page)).toBe(masks.Right);
+  await button.evaluate(el => el.addEventListener('pointerdown', e => el.releasePointerCapture(e.pointerId), { once: true }));
+  await touch.down(hold, 2);
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await touch.move(2, screen.x + screen.width / 2, screen.y + screen.height / 2);
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await touch.up(2);
+  // Speed leaves the stick held, while entering rewind clears gameplay input.
+  await expect.poll(() => controller(page)).toBe(hold === 'Speed' ? masks.Right : 0);
+  await touch.up();
+  await expect.poll(() => controller(page)).toBe(0);
+});
+
+test('lifting on another element without moving releases only that Speed contact', async ({ page }) => {
+  await boot(page);
+  const touch = await fingers(page), speed = page.locator('#hold-speed');
+  await touch.down('Speed');
+  await speed.evaluate(el => el.addEventListener('pointerdown', e => {
+    document.querySelector('#video').setPointerCapture(e.pointerId);
+  }, { once: true }));
+  await touch.down('Speed', 2);
+  await touch.up(2);
+  await expect(speed).toHaveAttribute('aria-pressed', 'true');
+  await touch.up();
+  await expect(speed).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('joystick releases on lost capture, focus, suspension, rewind, pause and style or layout changes', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await boot(page);
