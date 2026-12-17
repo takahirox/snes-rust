@@ -187,6 +187,47 @@ test('directional input follows the player through More, fullscreen, hidden pads
   await expect(page.locator('.dpad')).toBeVisible();
 });
 
+for (const [opener, menu] of [
+  ['#save-data', '#save-data-dialog'], ['#help summary', '.controls-reference'], ['#change-cartridge', '#cartridge-picker'],
+]) test(`opening ${menu} clears held joystick and speed input`, async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await boot(page);
+  await page.locator('#directional-input').selectOption('fixed');
+  const touch = await fingers(page), speed = page.locator('#hold-speed');
+  await page.locator(opener).evaluate(el => el.focus({ preventScroll: true }));
+  await touch.down('Stick', 1, .9);
+  await touch.down('Speed', 2);
+  await expect.poll(() => controller(page)).toBe(masks.Right);
+  await expect(speed).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Enter');
+  await expect(page.locator(menu)).toBeVisible();
+  await expect(speed).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => controller(page)).toBe(0);
+  await touch.move(1, 10, 10);
+  await waitForAnimationFrames(page);
+  expect(await controller(page)).toBe(0);
+  await touch.cancel();
+});
+
+for (const hold of ['Speed', 'Rewind']) test(`releasing ${hold} after opening More does not tap the dialog`, async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 360 });
+  await boot(page);
+  const touch = await fingers(page), button = page.locator('#hold-' + hold.toLowerCase());
+  const options = page.locator('#play-options');
+  await expect(button).toBeEnabled();
+  await page.locator('#more-controls').focus();
+  await touch.down(hold);
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Enter');
+  await expect(options).toBeVisible();
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await options.evaluate(el => el.addEventListener('click', () => { window.dialogTapped = true; }));
+  await touch.up();
+  await waitForAnimationFrames(page);
+  await expect(options).toBeVisible();
+  expect(await page.evaluate(() => Boolean(window.dialogTapped))).toBe(false);
+});
+
 test('joystick releases on lost capture, focus, suspension, rewind, pause and style or layout changes', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await boot(page);

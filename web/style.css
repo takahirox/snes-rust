@@ -674,6 +674,7 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
 #extra-controls .state-controls button { flex: 1; }
 #extra-controls label { display: flex; align-items: center; gap: 4px; font-size: 12px; }
 #extra-controls label select { flex: 1; }
+#extra-controls #directional-input { min-width: max-content; }
 .mobile > .fullscreen-feedback :is(#audio-status, #display-status, #fullscreen-status) { color: #ffdf9c; font-size: 12px; }
 #extra-controls #volume-control { min-width: 112px; }
 #extra-controls #volume { width: 66px; }
