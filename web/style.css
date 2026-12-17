@@ -489,6 +489,7 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
 }
 .landscape:fullscreen .screen { grid-area: 1 / 2 / -1; }
 .landscape:fullscreen :is(.fullscreen-controls, .touch-controls) { display: contents; }
+.landscape:fullscreen.pads-hidden { grid-template-rows: 1fr auto 1fr; }
 .landscape:fullscreen.pads-hidden .touch-controls { display: none; }
 .landscape :is(#left-tools, #right-tools, .left-controls, .right-controls) {
   width: var(--tools-width);

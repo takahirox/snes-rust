@@ -513,7 +513,7 @@ retrySave.addEventListener('click', async () => {
       if (!restorePending) {
         start();
         newSession();
-        if (isRunning()) canvas.focus({ preventScroll: true });
+        if (options.open || isRunning()) restoreControlFocus(canvas);
       }
     });
   } catch (error) { report(error); }
@@ -1321,6 +1321,11 @@ const exit = $('exit-fullscreen'), padToggle = $('toggle-pads'), actions = $('fu
 const leftTools = $('left-tools'), rightTools = $('right-tools'), audioControls = $('volume-control');
 const displayLabel = $('display').parentElement;
 let noticeTimer;
+function restoreControlFocus(control) {
+  // A resize can move the opener out of More while a nested dialog is open.
+  if (options.open && !options.contains(control)) control = options.querySelector('[autofocus]');
+  control.focus({ preventScroll: true });
+}
 more.addEventListener('click', () => {
   clearInput();
   options.querySelector('.save-dialog-header').after(fullscreenFeedback);
@@ -1378,22 +1383,26 @@ function layoutLandscape() {
   // Move the existing elements so their handlers, preferences and labels survive.
   const stacked = side < 92;
   const oneRow = rows < 2;
-  const quick = !short && !stacked && (rows >= 2 || side >= 140);
-  const target = quick && rows >= 2;
-  const compactStates = rows === 2 && side >= 192; // 96px picker, two buttons and gaps
-  const volumeRow = quick && (rows >= 3 || compactStates);
-  const inlineMute = rows === 2 && !compactStates && side >= 140;
   const inlineSpeed = side >= 158; // two holds and a 62px select
-  const multiplier = !stacked && (inlineSpeed || rows >= 3);
+  const multiplier = inlineSpeed || (side >= 62 && rows >= 3);
+  // Stacked Exit and More need two rows above the holds and optional rate.
+  const actionsLeft = oneRow || (stacked && rows < (multiplier ? 5 : 4));
+  const leftRows = rows - (stacked && actionsLeft ? 2 : 0);
+  const quick = !short && (leftRows >= 2 || side >= 140);
+  const target = quick && !stacked && rows >= 2;
+  const compactStates = rows === 2 && side >= 192; // 96px picker, two buttons and gaps
+  const volumeRow = quick && (leftRows >= 3 || compactStates);
+  const slider = volumeRow && (side >= 106 || (side >= 58 && leftRows >= 4));
+  const inlineMute = rows === 2 && !compactStates && side >= 140;
   const directToggle = !oneRow && !stacked && (side >= 196 || rows >= (inlineSpeed ? 3 : 4));
   const focused = document.activeElement;
-  (oneRow || stacked ? leftTools : rightTools).prepend(actions);
+  (actionsLeft ? leftTools : rightTools).prepend(actions);
   (short || (oneRow && quick && side < 188) ? extras : actions).prepend(exit);
   (directToggle ? actions : extras).append(padToggle);
   (quick ? leftTools : extras).append(stateControls);
   (target ? stateControls : extras).prepend(stateToggle);
   (inlineMute ? stateControls : volumeRow ? leftTools : extras).append(audioControls);
-  (inlineMute || (volumeRow && side < 106) ? extras : audioControls).append($('volume'));
+  (inlineMute || (volumeRow && !slider) ? extras : audioControls).append($('volume'));
   // Reparenting a pressed button would break its pointer capture.
   if (speedControls.parentElement !== rightTools) rightTools.append(speedControls);
   (multiplier ? speedControls : extras).append(speedSelect);
@@ -1404,9 +1413,7 @@ function layoutLandscape() {
   speedControls.classList.toggle('stacked', stacked);
   speedControls.classList.toggle('separate-rate', !inlineSpeed && multiplier);
   if (focused !== document.body && document.activeElement !== focused) {
-    const fallback = options.open ? options.querySelector('[autofocus]') : more;
-    const visible = focused.getClientRects().length && (!options.open || options.contains(focused));
-    (visible ? focused : fallback).focus({ preventScroll: true });
+    restoreControlFocus(focused.getClientRects().length ? focused : more);
   }
 }
 const landscapeSize = new ResizeObserver(layoutLandscape);
@@ -1552,7 +1559,7 @@ for (const type of ['keydown', 'keyup']) window.addEventListener(type, (event) =
   const modifier = modifiers.find(control => event.code === control.code ||
     (target === control.button && ['Enter', 'Space'].includes(event.code)));
   if (type === 'keydown' && modifier && !modifier.button.disabled) {
-    if (event.ctrlKey || event.altKey || event.metaKey || statePicker.open || (inHelp && help.open) ||
+    if (event.ctrlKey || event.altKey || event.metaKey || options.open || statePicker.open || (inHelp && help.open) ||
         target.closest?.('input, textarea, dialog, #cartridge-picker, [contenteditable]') ||
         (target.tagName === 'SELECT' && target !== speedSelect)) return;
     event.preventDefault();
@@ -2035,7 +2042,7 @@ function closeStatePicker() {
   statePicker.close();
   clearHistory(stateView);
   stateView = undefined;
-  stateToggle.focus({ preventScroll: true });
+  restoreControlFocus(stateToggle);
 }
 
 stateToggle.addEventListener('click', () => {

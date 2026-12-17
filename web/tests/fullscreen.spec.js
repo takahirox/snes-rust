@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { selectDemo } from './cartridge.js';
 import { waitForAnimationFrames } from './playback.js';
 
-async function gameplayLayout(page, { touch, safeArea, fullscreen = true }) {
+async function gameplayLayout(page, { touch, safeArea, fullscreen = true, padsHidden = false }) {
   // :fullscreen can change before fullscreenchange moves the controls.
   await expect(page.locator(fullscreen ? ':fullscreen .fullscreen-controls #speed-controls' : '.toolbar #speed-controls')).toHaveCount(1);
   const landscape = fullscreen && touch && await page.evaluate(() => innerWidth > innerHeight);
@@ -36,7 +36,7 @@ async function gameplayLayout(page, { touch, safeArea, fullscreen = true }) {
     if (landscape) {
       const { left = 0, top = 0, bottom = 0, right = 0 } = safeArea ?? {};
       const width = viewport.width - left - right, height = viewport.height - top - bottom;
-      const gutter = height < 220 ? 140 : 92;
+      const gutter = padsHidden ? 44 : height < 220 ? 140 : 92;
       expect(video.width).toBeCloseTo(Math.min(width - 2 * gutter, height * 256 / 224), 1);
       expect(video.x + video.width / 2).toBeCloseTo(left + width / 2, 1);
       expect(video.y + video.height / 2).toBeCloseTo(top + height / 2, 1);
@@ -57,7 +57,7 @@ async function gameplayLayout(page, { touch, safeArea, fullscreen = true }) {
     expect(video.width, 'usable normal player image').toBeGreaterThanOrEqual(72);
   }
   expect(video.width / video.height).toBeCloseTo(256 / 224, 3);
-  expect(buttons).toHaveLength(touch ? 12 : 0);
+  expect(buttons).toHaveLength(touch && !padsHidden ? 12 : 0);
   const insets = safeArea ?? { top: 0, right: 0, bottom: 0, left: 0 };
   for (const r of [video, ...buttons, ...controls]) {
     expect(r.x).toBeGreaterThanOrEqual(insets.left);
@@ -289,6 +289,22 @@ for (const viewport of [{ width: 500, height: 250 }, { width: 424, height: 320 }
 test.describe('landscape touch fullscreen', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
+  async function checkMoreFocusAndShortcuts(page) {
+    const close = page.locator('#play-options').getByRole('button', { name: 'Close', exact: true });
+    await expect(close).toBeFocused();
+    // The dialog must still block gameplay if focus leaves its controls.
+    await close.blur();
+    await expect(page.locator('body')).toBeFocused();
+    for (const [key, id] of [['f', 'hold-speed'], ['r', 'hold-rewind']]) {
+      const hold = page.locator('#' + id);
+      await expect(hold).toBeEnabled();
+      await page.keyboard.down(key);
+      await waitForAnimationFrames(page); // Rewind starts on the next frame.
+      await expect(hold).toHaveAttribute('aria-pressed', 'false');
+      await page.keyboard.up(key);
+    }
+  }
+
   test('the fitted picture stays fixed through state, sound and profile changes', async ({ page }) => {
     await page.goto('/');
     const enter = page.locator('#fullscreen');
@@ -370,9 +386,54 @@ test.describe('landscape touch fullscreen', () => {
     await page.locator('#retry-save').tap();
     await expect(page.locator('#status')).toHaveText('Playing');
     await expect(page.locator('#error')).toBeEmpty();
+    await checkMoreFocusAndShortcuts(page);
     await page.getByRole('button', { name: 'Close', exact: true }).tap();
     await expect(more).toHaveAccessibleName('More controls');
     expect(await video.boundingBox()).toEqual(picture);
+  });
+
+  test('More regains focus when the open state picker moves its trigger to the gutter', async ({ page }) => {
+    await page.setViewportSize({ width: 500, height: 250 });
+    await page.goto('/');
+    await selectDemo(page);
+    await expect(page.locator('#status')).toHaveText('Playing');
+    await page.locator('#fullscreen').tap();
+    await page.locator('#more-controls').tap();
+    await page.locator('#play-options #choose-state').tap();
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setDeviceMetricsOverride', {
+      width: 844, height: 390, mobile: true, deviceScaleFactor: 1,
+    });
+    await expect(page.locator('#left-tools #choose-state')).toHaveCount(1);
+    await page.locator('#new-state').tap();
+    await checkMoreFocusAndShortcuts(page);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#more-controls')).toBeFocused();
+  });
+
+  test('narrow gutters stack quick controls with the touch pads hidden', async ({ page }) => {
+    await page.setViewportSize({ width: 600, height: 400 });
+    await page.goto('/');
+    await selectDemo(page);
+    await expect(page.locator('#status')).toHaveText('Playing');
+    await page.locator('#fullscreen').tap();
+    await page.locator('#more-controls').tap();
+    await page.locator('#toggle-pads').tap();
+    await gameplayLayout(page, { touch: true, padsHidden: true });
+    for (const id of ['save-state', 'load-state', 'mute', 'volume', 'speed-multiplier']) {
+      await expect(page.locator('.fullscreen-controls #' + id)).toBeVisible();
+    }
+    // Four rows at the minimum gutter width fit the buttons but neither slider nor rate.
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setDeviceMetricsOverride', {
+      width: 310, height: 200, mobile: true, deviceScaleFactor: 1,
+    });
+    await expect(page.locator('#play-options #speed-multiplier')).toHaveCount(1);
+    await expect(page.locator('#play-options #volume')).toHaveCount(1);
+    for (const id of ['save-state', 'load-state', 'mute', 'exit-fullscreen']) {
+      await expect(page.locator('.fullscreen-controls #' + id)).toBeVisible();
+    }
+    await gameplayLayout(page, { touch: true, padsHidden: true });
   });
 
   test('safe area and rotation redistribute controls without resetting settings', async ({ page }) => {
@@ -385,7 +446,8 @@ test.describe('landscape touch fullscreen', () => {
     await expect(page.locator('.fullscreen-controls #toggle-pads')).toBeVisible();
     for (const [width, height, angle, left, right] of [
       [844, 390, 90, 44, 12], [812, 375, 270, 12, 44], [640, 360, 90, 0, 0],
-      [540, 425, 270, 0, 0], [568, 320, 90, 0, 0], [620, 250, 90, 0, 0], [500, 250, 270, 44, 44], [480, 225, 90, 0, 0],
+      [720, 450, 90, 0, 0], [540, 425, 270, 0, 0], [568, 320, 90, 0, 0],
+      [620, 250, 90, 0, 0], [500, 250, 270, 44, 44], [480, 225, 90, 0, 0],
     ]) {
       const safeArea = { left, right, top: 0, bottom: height <= 250 ? 21 : 0 };
       await session.send('Emulation.setSafeAreaInsetsOverride', { insets: safeArea });
@@ -396,13 +458,13 @@ test.describe('landscape touch fullscreen', () => {
       await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
       await waitForAnimationFrames(page);
       await gameplayLayout(page, { touch: true, safeArea });
-      if (width >= 640) {
+      if (width >= 640 || width === 540) {
+        if (width === 540) await expect(page.locator('#toggle-pads')).toBeVisible();
         for (const id of ['choose-state', 'save-state', 'load-state', 'mute', 'volume', 'speed-multiplier']) {
           await expect(page.locator('.fullscreen-controls #' + id)).toBeVisible();
         }
       } else {
         await expect(page.locator('#volume')).toBeHidden();
-        if (width === 540) await expect(page.locator('#toggle-pads')).toBeVisible();
         if (width === 568) await expect(page.locator('#mute')).toBeVisible();
         if (width === 620) await expect(page.locator('.fullscreen-controls #save-state')).toBeVisible();
         await more.tap();
