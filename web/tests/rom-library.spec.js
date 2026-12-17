@@ -775,31 +775,56 @@ test('saved ROMs with copier headers must match the normalized SRAM identity', a
 test.describe('mobile save recovery', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
-  test('blocked demo and saved cartridge selections focus Retry in More', async ({ page }) => {
+  async function blockCartridgeChange(page) {
     await page.goto('/'); await ready(page);
     await importRom(page, 'first.sfc', first);
     await seedSram(page, secondHash, '%invalid%');
     await importRom(page, 'second.sfc', second);
     await expect(page.locator('#error')).toContainText('Save could not be restored');
+  }
 
-    async function expectRetryFocus() {
-      const retry = page.locator('#play-options #retry-save');
-      await expect(picker(page)).toBeHidden();
-      await expect(retry).toBeFocused();
-      await expect(retry).toBeInViewport({ ratio: 1 });
-      await expect(current(page)).toHaveText('first.sfc');
-    }
-    await selectDemo(page);
-    await expectRetryFocus();
-    await page.keyboard.press('Escape');
-    await openPicker(page);
-    await selectSaved(page, firstHash, 'first.sfc');
-    await expectRetryFocus();
+  async function expectRetryFocus(page) {
+    const retry = page.locator('#play-options #retry-save');
+    await expect(picker(page)).toBeHidden();
+    await expect(retry).toBeFocused();
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    await expect(current(page)).toHaveText('first.sfc');
+  }
 
+  async function retryAndCheckPlayer(page) {
     await seedSram(page, secondHash, Buffer.alloc(2048).toString('base64'));
     await page.keyboard.press('Enter');
     await expect(current(page)).toHaveText('second.sfc');
     await expect(status(page)).toHaveText('Playing');
+    await page.getByRole('button', { name: 'Close', exact: true }).tap();
+    await expect(page.locator('#play-options')).toBeHidden();
+    await expect(page.locator('#video')).toBeInViewport({ ratio: 1 });
+    const buttons = page.locator('[data-button]');
+    await expect(buttons).toHaveCount(12);
+    for (const button of await buttons.all()) await expect(button).toBeInViewport({ ratio: 1 });
+  }
+
+  test('blocked demo and saved cartridge selections focus Retry in More', async ({ page }) => {
+    await blockCartridgeChange(page);
+    await selectDemo(page);
+    await expectRetryFocus(page);
+    await page.keyboard.press('Escape');
+    await openPicker(page);
+    await selectSaved(page, firstHash, 'first.sfc');
+    await expectRetryFocus(page);
+    await retryAndCheckPlayer(page);
+  });
+
+  test('blocked local ROM selection focuses Retry without opening a file chooser in short landscape', async ({ page }) => {
+    await page.setViewportSize({ width: 480, height: 204 });
+    await blockCartridgeChange(page);
+    await openPicker(page);
+    let chooserOpened = false;
+    page.on('filechooser', () => { chooserOpened = true; });
+    await page.locator('#open-local').tap();
+    await expectRetryFocus(page);
+    expect(chooserOpened).toBe(false);
+    await retryAndCheckPlayer(page);
   });
 });
 

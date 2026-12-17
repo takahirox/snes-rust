@@ -513,6 +513,7 @@ retrySave.addEventListener('click', async () => {
       if (!restorePending) {
         start();
         newSession();
+        if (mobile.matches && !gameplayFullscreen && !document.hidden) presentation.scrollIntoView();
         if (options.open || isRunning()) restoreControlFocus(canvas);
       }
     });
@@ -1224,6 +1225,7 @@ function selectSavedCartridge(hash, name) {
 
 function openLocalRom() {
   if (loading || saveBusy || !core) return;
+  if (restorePending) return focusSaveRetry();
   // Unlock before the native file chooser can consume transient activation.
   void activateAudio(); closePicker(); $('rom').click();
 }
