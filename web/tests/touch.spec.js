@@ -240,6 +240,36 @@ test('joystick releases on lost capture, focus, suspension, rewind, pause and st
   await touch.cancel();
 });
 
+for (const style of ['fixed', 'floating']) test(`${style} joystick and speed release when safe insets swap sides`, async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  const session = await page.context().newCDPSession(page);
+  const setInsets = (left, right) => session.send('Emulation.setSafeAreaInsetsOverride', {
+    insets: { left, right, top: 0, bottom: 0 },
+  });
+  await setInsets(44, 0);
+  await boot(page);
+  await page.locator('#directional-input').selectOption(style);
+  const touch = await fingers(page), stick = page.locator('#joystick'), speed = page.locator('#hold-speed');
+  const box = await stick.boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await touch.down('Stick');
+  await touch.move(1, x + 40, y);
+  await touch.down('Speed', 2);
+  await expect.poll(() => controller(page)).toBe(masks.Right);
+  await expect(speed).toHaveAttribute('aria-pressed', 'true');
+
+  await setInsets(0, 44);
+  await waitForAnimationFrames(page);
+  expect(await stick.boundingBox()).toEqual({ ...box, x: box.x - 44 });
+  await expect(stick).not.toHaveClass(/active/);
+  await expect(speed).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => controller(page)).toBe(0);
+  await touch.move(1, x - 44, y); // The old contact cannot steer from the previous center.
+  await waitForAnimationFrames(page);
+  expect(await controller(page)).toBe(0);
+  await touch.cancel();
+});
+
 test('invalid or blocked direction preferences default to D-pad and failed writes keep the live choice', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => localStorage.setItem('snes-rust:directional-input', 'analog'));
@@ -393,17 +423,23 @@ for (const [width, height] of [[360, 640], [667, 320]]) {
       }
       await waitForAnimationFrames(page);
       // In the 12px gaps, Chromium can redirect these contacts to the nearest button.
-      // Touch about 9px below Select toward the D-pad and 4px above Start toward Rewind.
-      for (const [name, vertical] of [['Select', 1.2], ['Start', -.1]]) {
-        await touch.down(name, 1, .5, vertical);
-        const frame = await page.evaluate(() => testCore.peek(0x10));
-        await expect.poll(() => page.evaluate(() => testCore.peek(0x10))).not.toBe(frame);
-        expect.soft(await controller(page), `${name} gap, fullscreen=${fullscreen}`).toBe(0);
-        await touch.up();
-        await touch.down(name);
-        await expect.poll(() => controller(page)).toBe(masks[name]);
-        await touch.up();
-        await expect.poll(() => controller(page)).toBe(0);
+      // Touch about 9px below Select toward the pad and 4px above Start toward Rewind.
+      for (const style of ['dpad', 'fixed', 'floating']) {
+        await page.locator('#directional-input').selectOption(style, { force: true });
+        for (const [name, vertical] of [['Select', 1.2], ['Start', -.1]]) {
+          await touch.down(name, 1, .5, vertical);
+          const frame = await page.evaluate(() => testCore.peek(0x10));
+          await expect.poll(() => page.evaluate(() => testCore.peek(0x10))).not.toBe(frame);
+          const context = `${name} gap, ${style}, fullscreen=${fullscreen}`;
+          expect.soft(await controller(page), context).toBe(0);
+          // A floating stick can claim the contact without emitting any direction.
+          expect.soft(await page.locator('#joystick.active').count(), context).toBe(0);
+          await touch.up();
+          await touch.down(name);
+          await expect.poll(() => controller(page)).toBe(masks[name]);
+          await touch.up();
+          await expect.poll(() => controller(page)).toBe(0);
+        }
       }
     }
   });

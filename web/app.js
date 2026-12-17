@@ -1537,6 +1537,8 @@ function placePlayerControls() {
     notices.observe(fullscreenFeedback, { childList: true, subtree: true });
     layoutLandscape();
     landscapeSize.observe(presentation);
+    // Swapping equal insets moves the content origin without resizing the content box.
+    landscapeSize.observe($('safe-area-origin'), { box: 'border-box' });
     return;
   }
   landscapeSize.disconnect();
@@ -1738,8 +1740,7 @@ export function joystickMask(dx, dy, previous = 0) {
   return sectors[(Math.round(angle / 45) + 8) % 8];
 }
 let stickOwner;
-function startStick(event) {
-  const rect = joystick.getBoundingClientRect();
+function startStick(event, rect) {
   const floating = directionSelect.value === 'floating';
   const x = floating ? event.clientX : rect.left + rect.width / 2;
   const y = floating ? event.clientY : rect.top + rect.height / 2;
@@ -1771,15 +1772,13 @@ touchControls.addEventListener('pointerdown', event => {
   if (!element) return;
   event.preventDefault();
   if (element === joystick && stickOwner !== undefined) return;
-  // Browsers can retarget touches in the gaps to a nearby Start or Select button.
-  if (element.classList.contains('system')) {
-    const rect = element.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX >= rect.right ||
-        event.clientY < rect.top || event.clientY >= rect.bottom) return;
-  }
+  // Browsers can retarget touches in the gaps to Start, Select or the joystick.
+  const rect = element === joystick || element.classList.contains('system') ? element.getBoundingClientRect() : null;
+  if (rect && (event.clientX < rect.left || event.clientX >= rect.right ||
+      event.clientY < rect.top || event.clientY >= rect.bottom)) return;
   element.setPointerCapture(event.pointerId);
   if (element === joystick) {
-    const pointer = startStick(event);
+    const pointer = startStick(event, rect);
     moveStick(event, pointer);
     virtualPointers.set(event.pointerId, pointer);
   } else {
