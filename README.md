@@ -149,7 +149,15 @@ play, scroll below the game to change cartridges, reset, adjust display
 settings or open Help. Rotate to landscape to put the controls beside the
 picture. Fullscreen uses the same arrangement.
 
-- On the left, use the D-pad, L and Select. **Save** overwrites the selected
+Choose **Directional input** below the player or in **More**, including
+in fullscreen. **D-pad** is the default. **Fixed joystick** centers on the
+ring. With **Floating joystick**, touch anywhere in the outlined area to
+set the center for that gesture. Slide to move in eight directions, even
+past the edge, and lift to release. Both sticks send digital SNES directions.
+The choice applies immediately and is remembered across games when browser
+storage is available.
+
+- On the left, use the directional control, L and Select. **Save** overwrites the selected
   state or creates one when **New state** is selected. **Save data** manages
   the cartridge’s save profiles.
 - On the right, use A/B/X/Y, R and Start. Hold rewind or speed while moving
@@ -157,7 +165,8 @@ picture. Fullscreen uses the same arrangement.
 - Open **More** for messages and controls that do not fit. **Hide touch pads**
   frees space for gamepad play. Choose **Show touch pads** to bring them back.
 
-See the [mobile measurements and screenshots](docs/issue-200-validation.md).
+See the [mobile measurements and screenshots](docs/issue-200-validation.md)
+and [joystick thresholds and checks](docs/issue-202-validation.md).
 
 ### Install and play offline
 

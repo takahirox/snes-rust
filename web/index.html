@@ -33,6 +33,8 @@
             <p>Hold the rewind button, <kbd>R</kbd>, or LT (left trigger) to rewind with reverse sound.
               Release to keep that point and its in-game save. A paused game stays paused.</p>
             <p>Pitch follows speed. Mute and volume work in both directions.</p>
+            <p>On touch screens, choose a fixed or floating joystick under Directional input.
+              The floating stick centers where you touch.</p>
             <h2>Automatic resume</h2>
             <p>Reopening tries to restore your game, save profile, state selection and Play/Pause setting.
               A separate checkpoint updates about every five seconds during play. Closing suddenly can
@@ -169,6 +171,15 @@
             <label>Scale <select id="scale"><option value="1">1×</option><option value="2">2×</option><option value="3" selected>3×</option></select></label>
             <label>Display <select id="display"><option value="crt">CRT</option><option value="pixel">Pixel</option></select></label>
           </div>
+          <div id="touch-settings" role="group" aria-label="Controls">
+            <label>Directional input
+              <select id="directional-input">
+                <option value="dpad">D-pad</option>
+                <option value="fixed">Fixed joystick</option>
+                <option value="floating">Floating joystick</option>
+              </select>
+            </label>
+          </div>
         </div>
       </div>
       <div class="game-entry" role="group" aria-label="Cartridge slot">
@@ -209,6 +220,10 @@
             <button data-button="512" aria-label="SNES Left" disabled>◀</button>
             <button data-button="256" aria-label="SNES Right" disabled>▶</button>
             <button data-button="1024" aria-label="SNES Down" disabled>▼</button>
+          </div>
+          <div id="joystick" role="group" aria-label="Fixed joystick" aria-disabled="true" hidden>
+            <div class="stick-base"></div>
+            <div class="stick-knob"></div>
           </div>
           <button class="system" data-button="8192" aria-label="SNES Select" disabled>Select</button>
         </div>
