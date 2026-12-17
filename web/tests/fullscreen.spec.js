@@ -455,6 +455,40 @@ test.describe('landscape touch fullscreen', () => {
     });
   }
 
+  test('More fits the longest directional input choice in normal and fullscreen play', async ({ page }) => {
+    await page.goto('/');
+    await selectDemo(page);
+    const select = page.locator('#play-options #directional-input');
+    for (const fullscreen of [false, true]) {
+      if (fullscreen) {
+        await page.locator('#fullscreen').tap();
+        await expect(page.locator(':fullscreen #more-controls')).toBeVisible();
+      }
+      await page.locator('#more-controls').tap();
+      await select.selectOption('floating');
+      for (const [width, height] of [[812, 375], [390, 844], [640, 360], [360, 640], [480, 204]]) {
+        if (fullscreen) await resizeFullscreen(page, width, height);
+        else await page.setViewportSize({ width, height });
+        await waitForAnimationFrames(page);
+        await select.scrollIntoViewIfNeeded();
+        await expect(select).toBeInViewport({ ratio: 1 });
+        const sizes = await select.evaluate(el => {
+          // Measure the browser's intrinsic width, including its native dropdown arrow.
+          const copy = el.cloneNode(true);
+          copy.style.position = 'absolute';
+          copy.style.width = 'max-content';
+          el.after(copy);
+          const required = copy.clientWidth;
+          copy.remove();
+          return { required, actual: el.clientWidth };
+        });
+        expect(sizes.actual, `${width}×${height} fullscreen=${fullscreen}`).toBeGreaterThanOrEqual(sizes.required);
+      }
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#play-options')).toBeHidden();
+    }
+  });
+
   test('More keeps Display available and focused across roomy touch layouts', async ({ page }) => {
     await page.goto('/');
     await selectDemo(page);

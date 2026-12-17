@@ -544,7 +544,9 @@ function updatePlayback() {
     else button.removeAttribute('aria-disabled');
   }
 }
-function clearInput() { keyboard = 0; held.clear(); clearVirtualInput(); clearModifiers(); }
+// Nonmodal menus preserve held keyboard directions until keyup.
+function clearVirtualInputAndModifiers() { clearVirtualInput(); clearModifiers(); }
+function clearInput() { keyboard = 0; held.clear(); clearVirtualInputAndModifiers(); }
 function syncPlayback(retryAudio = false) {
   const wasRunning = running;
   // An in-flight read can leave the old cartridge running. Once suspended,
@@ -926,7 +928,7 @@ async function loadCartridge(name, read, { demo, savedHash, session } = {}) {
 }
 const picker = $('cartridge-picker');
 picker.addEventListener('beforetoggle', event => {
-  if (event.newState === 'open') clearVirtualInput();
+  if (event.newState === 'open') clearVirtualInputAndModifiers();
   if (event.newState !== 'closed' || !loading?.fromLibrary) return;
   // The read or digest may still be pending. Release the controls as soon as the picker closes.
   finishCartridgeLoad();
@@ -1601,7 +1603,7 @@ document.addEventListener('fullscreenchange', () => {
   else canvas.focus({ preventScroll: true });
 });
 const help = $('help');
-help.addEventListener('toggle', () => { if (help.open) clearVirtualInput(); });
+help.addEventListener('toggle', () => { if (help.open) clearVirtualInputAndModifiers(); });
 document.addEventListener('pointerdown', (event) => {
   if (help.open && !help.contains(event.target)) help.open = false;
 });
@@ -1613,6 +1615,8 @@ function focusFromSpeedSelect() {
 }
 for (const control of modifiers) {
   const { button, keys, pointers } = control;
+  // A menu can release capture and receive the compatibility click on lift.
+  button.addEventListener('touchstart', event => event.preventDefault(), { passive: false });
   button.addEventListener('contextmenu', event => event.preventDefault());
   button.addEventListener('pointerdown', event => {
     if (button.disabled || event.button !== 0) return;
@@ -2029,6 +2033,7 @@ profileDialog.addEventListener('close', () => {
 });
 $('save-data').addEventListener('click', () => {
   if (!activeProfile || loading || saveBusy || restorePending) return;
+  clearInput();
   profileView = {};
   $('save-data-message').textContent = '';
   profileDialog.showModal();
