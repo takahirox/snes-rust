@@ -1483,6 +1483,13 @@ function layoutLandscape() {
   (quick ? leftTools : extras).append(stateControls);
   (target ? stateControls : extras).prepend(stateToggle);
   leftTools.classList.toggle('compact-states', single);
+  if (!loaded) {
+    // Measure after the tools have wrapped. Leave Insert in its slot if the picture is too short.
+    const screen = presentation.querySelector('.screen');
+    const insert = $('change-cartridge');
+    insert.classList.toggle('over-screen', landscape || screen.clientHeight >= insert.offsetHeight);
+    if (!landscape) insert.style.setProperty('--screen-center-y', `${screen.offsetTop + screen.clientHeight / 2}px`);
+  }
   if (focused !== document.body && document.activeElement !== focused) {
     restoreControlFocus(focused.getClientRects().length ? focused : more);
   }
