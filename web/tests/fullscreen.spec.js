@@ -364,6 +364,46 @@ test.describe('landscape touch fullscreen', () => {
     }
   }
 
+  test('both joysticks occupy the entire D-pad slot without moving any other target', async ({ page }) => {
+    const session = await page.context().newCDPSession(page);
+    await page.goto('/');
+    await expect(page.locator('#status')).toHaveText('Ready');
+    // Exercise layout without scrolling to the toolbar or opening a modal over the hit targets.
+    const choose = style => page.locator('#directional-input').evaluate((select, style) => {
+      select.value = style;
+      select.dispatchEvent(new Event('change'));
+    }, style);
+    const geometry = () => page.locator('.mobile :is(#video, button, select, input):visible:not(.dpad *)')
+      .evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+    for (const [width, height, safeArea] of [
+      [390, 844], [844, 390, insets], [375, 812], [812, 375], [360, 640], [640, 360], [480, 204],
+    ]) {
+      await session.send('Emulation.setSafeAreaInsetsOverride', { insets: safeArea ?? { left: 0, right: 0, top: 0, bottom: 0 } });
+      await page.setViewportSize({ width, height });
+      await waitForAnimationFrames(page);
+      for (const fullscreen of [false, true]) {
+        if (fullscreen) await page.locator('#fullscreen').tap();
+        const { dpad } = await gameplayLayout(page, { touch: true, fullscreen, safeArea });
+        const original = await geometry();
+        for (const style of ['fixed', 'floating']) {
+          await choose(style);
+          const stick = page.locator('#joystick');
+          await expect(stick).toHaveAttribute('aria-disabled', 'true');
+          await expect(page.locator('.dpad')).toBeHidden();
+          expect(await stick.evaluate(el => el.getBoundingClientRect().toJSON())).toEqual(dpad);
+          expect(await geometry()).toEqual(original);
+          expect(await stick.evaluate(el => {
+            const box = el.getBoundingClientRect();
+            return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === el;
+          })).toBe(true);
+        }
+        await choose('dpad');
+      }
+      await page.locator('#exit-fullscreen').tap();
+      await expect(page.locator(':fullscreen')).toHaveCount(0);
+    }
+  });
+
   test('normal touch play fits the safe viewport across rotation and browser chrome changes', async ({ page }) => {
     const session = await page.context().newCDPSession(page);
     await page.goto('/');
@@ -414,6 +454,40 @@ test.describe('landscape touch fullscreen', () => {
       await scrollBelowPlayer();
     });
   }
+
+  test('More fits the longest directional input choice in normal and fullscreen play', async ({ page }) => {
+    await page.goto('/');
+    await selectDemo(page);
+    const select = page.locator('#play-options #directional-input');
+    for (const fullscreen of [false, true]) {
+      if (fullscreen) {
+        await page.locator('#fullscreen').tap();
+        await expect(page.locator(':fullscreen #more-controls')).toBeVisible();
+      }
+      await page.locator('#more-controls').tap();
+      await select.selectOption('floating');
+      for (const [width, height] of [[812, 375], [390, 844], [640, 360], [360, 640], [480, 204]]) {
+        if (fullscreen) await resizeFullscreen(page, width, height);
+        else await page.setViewportSize({ width, height });
+        await waitForAnimationFrames(page);
+        await select.scrollIntoViewIfNeeded();
+        await expect(select).toBeInViewport({ ratio: 1 });
+        const sizes = await select.evaluate(el => {
+          // Measure the browser's intrinsic width, including its native dropdown arrow.
+          const copy = el.cloneNode(true);
+          copy.style.position = 'absolute';
+          copy.style.width = 'max-content';
+          el.after(copy);
+          const required = copy.clientWidth;
+          copy.remove();
+          return { required, actual: el.clientWidth };
+        });
+        expect(sizes.actual, `${width}×${height} fullscreen=${fullscreen}`).toBeGreaterThanOrEqual(sizes.required);
+      }
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#play-options')).toBeHidden();
+    }
+  });
 
   test('More keeps Display available and focused across roomy touch layouts', async ({ page }) => {
     await page.goto('/');
@@ -816,7 +890,7 @@ test.describe('normal portrait keyboard focus', () => {
       await page.keyboard.press('Tab');
       await expect(button).toBeFocused();
     }
-    for (const id of ['reset', 'scale', 'display', 'change-cartridge']) {
+    for (const id of ['reset', 'scale', 'display', 'directional-input', 'change-cartridge']) {
       await page.keyboard.press('Tab');
       await expect(page.locator('#' + id)).toBeFocused();
     }

@@ -17,6 +17,12 @@ let audio, masterGain, nextAudio = 0, lastTime, debt = 0, saveClock = 0;
 let keyboard = 0;
 const virtualPointers = new Map(), virtualKeys = new Map();
 const touchButtons = [...document.querySelectorAll('[data-button]')];
+const dpad = document.querySelector('.dpad'), joystick = $('joystick');
+const directionSelect = $('directional-input'), directionKey = 'snes-rust:directional-input';
+try {
+  const saved = localStorage.getItem(directionKey);
+  if ([...directionSelect.options].some(option => option.value === saved)) directionSelect.value = saved;
+} catch { /* Best effort. */ }
 let operationError = '', persistenceError = '', restorePending = false, loading, pendingCartridge;
 // Bundled demos by picker button id; each is fetched from the same origin and pinned.
 const demos = {
@@ -526,6 +532,7 @@ function playbackStatus() { return isRunning() ? 'Playing' : playRequested ? 'Su
 function updatePlayback() {
   $('play').textContent = playRequested ? 'Pause' : 'Play';
   const acceptsInput = isRunning();
+  joystick.setAttribute('aria-disabled', String(!acceptsInput));
   speedButton.disabled = !acceptsInput;
   rewindHold.button.disabled = !loaded || document.hidden || restorePending || Boolean(loading) || !historyAvailable();
   const loadFocus = loading ? document.activeElement : null;
@@ -537,7 +544,9 @@ function updatePlayback() {
     else button.removeAttribute('aria-disabled');
   }
 }
-function clearInput() { keyboard = 0; held.clear(); clearVirtualInput(); clearModifiers(); }
+// Nonmodal menus preserve held keyboard directions until keyup.
+function clearVirtualInputAndModifiers() { clearVirtualInput(); clearModifiers(); }
+function clearInput() { keyboard = 0; held.clear(); clearVirtualInputAndModifiers(); }
 function syncPlayback(retryAudio = false) {
   const wasRunning = running;
   // An in-flight read can leave the old cartridge running. Once suspended,
@@ -664,6 +673,7 @@ function captureFrame(samples) {
 
 function stepRewind(time) {
   if (!preview) {
+    clearVirtualInput();
     preview = { index: intervals.length - (intervals.at(-1).audio.length ? 0 : 1), next: time };
     flushAudio();
     updateSpeed();
@@ -918,6 +928,7 @@ async function loadCartridge(name, read, { demo, savedHash, session } = {}) {
 }
 const picker = $('cartridge-picker');
 picker.addEventListener('beforetoggle', event => {
+  if (event.newState === 'open') clearVirtualInputAndModifiers();
   if (event.newState !== 'closed' || !loading?.fromLibrary) return;
   // The read or digest may still be pending. Release the controls as soon as the picker closes.
   finishCartridgeLoad();
@@ -1338,6 +1349,7 @@ const options = $('play-options'), more = $('more-controls'), extras = $('extra-
 const exit = $('exit-fullscreen'), padToggle = $('toggle-pads'), actions = $('fullscreen-actions');
 const leftTools = $('left-tools'), rightTools = $('right-tools'), audioControls = $('volume-control');
 const displayLabel = $('display').parentElement;
+const touchSettings = $('touch-settings');
 let noticeTimer;
 function restoreControlFocus(control) {
   // Resizing can move the opener into or out of More while a dialog is open.
@@ -1348,8 +1360,7 @@ function restoreControlFocus(control) {
 function openOptions() {
   clearInput();
   options.querySelector('.save-dialog-header').after(fullscreenFeedback);
-  // Keep Display handy even when every other control fits beside the game.
-  extras.append(displayLabel);
+  extras.append(displayLabel, touchSettings);
   options.showModal();
 }
 more.addEventListener('click', openOptions);
@@ -1357,6 +1368,7 @@ options.addEventListener('close', () => {
   if (options.open) return;
   if (options.contains(fullscreenFeedback)) presentation.append(fullscreenFeedback);
   if (options.contains(displayLabel)) document.querySelector('.display-controls').append(displayLabel);
+  if (options.contains(touchSettings)) toolbarSettings.append(touchSettings);
 });
 options.addEventListener('click', event => {
   if (event.target !== options) return;
@@ -1495,9 +1507,26 @@ function layoutLandscape() {
   }
 }
 
-const landscapeSize = new ResizeObserver(layoutLandscape);
+// Safe insets can move the pads without a window resize or rotation event.
+const landscapeSize = new ResizeObserver(() => {
+  clearVirtualInput(); clearModifiers();
+  layoutLandscape();
+});
+function showDirectionControl() {
+  const useStick = mobile.matches && directionSelect.value !== 'dpad';
+  dpad.hidden = useStick;
+  joystick.hidden = !useStick;
+  joystick.classList.toggle('floating', directionSelect.value === 'floating');
+  joystick.ariaLabel = directionSelect.selectedOptions[0].textContent;
+}
+directionSelect.addEventListener('change', () => {
+  clearVirtualInput();
+  showDirectionControl();
+  try { localStorage.setItem(directionKey, directionSelect.value); } catch { /* Best effort. */ }
+});
 function placePlayerControls() {
   const touch = mobile.matches;
+  showDirectionControl();
   presentation.classList.toggle('mobile', touch);
   placeTouchControls();
   if (touch) {
@@ -1510,6 +1539,8 @@ function placePlayerControls() {
     notices.observe(fullscreenFeedback, { childList: true, subtree: true });
     layoutLandscape();
     landscapeSize.observe(presentation);
+    // Swapping equal insets moves the content origin without resizing the content box.
+    landscapeSize.observe($('safe-area-origin'), { box: 'border-box' });
     return;
   }
   landscapeSize.disconnect();
@@ -1541,7 +1572,10 @@ function placePlayerControls() {
     $('audio-status').before($('error'));
   }
 }
-mobile.addEventListener('change', placePlayerControls);
+mobile.addEventListener('change', () => {
+  clearVirtualInput(); clearModifiers();
+  placePlayerControls();
+});
 padToggle.addEventListener('click', () => {
   options.close();
   clearVirtualInput();
@@ -1569,6 +1603,7 @@ document.addEventListener('fullscreenchange', () => {
   else canvas.focus({ preventScroll: true });
 });
 const help = $('help');
+help.addEventListener('toggle', () => { if (help.open) clearVirtualInputAndModifiers(); });
 document.addEventListener('pointerdown', (event) => {
   if (help.open && !help.contains(event.target)) help.open = false;
 });
@@ -1580,6 +1615,8 @@ function focusFromSpeedSelect() {
 }
 for (const control of modifiers) {
   const { button, keys, pointers } = control;
+  // A menu can release capture and receive the compatibility click on lift.
+  button.addEventListener('touchstart', event => event.preventDefault(), { passive: false });
   button.addEventListener('contextmenu', event => event.preventDefault());
   button.addEventListener('pointerdown', event => {
     if (button.disabled || event.button !== 0) return;
@@ -1588,9 +1625,6 @@ for (const control of modifiers) {
     focusFromSpeedSelect();
     pointers.add(event.pointerId);
     updateHolds();
-  });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, event => {
-    if (pointers.delete(event.pointerId)) updateHolds();
   });
   button.addEventListener('blur', () => {
     keys.delete('Space'); keys.delete('Enter'); updateHolds();
@@ -1673,11 +1707,16 @@ function paintVirtualInput() {
     const pressed = Boolean(value & Number(button.dataset.button));
     button.classList.toggle('pressed', pressed);
   }
+  const stick = virtualPointers.get(stickOwner);
+  joystick.classList.toggle('active', Boolean(stick));
+  joystick.classList.toggle('pressed', Boolean(stick?.bits));
+  if (!stick) joystick.removeAttribute('style');
 }
 function clearVirtualInput() {
   for (const [id, pointer] of virtualPointers) {
     if (pointer.element.hasPointerCapture(id)) pointer.element.releasePointerCapture(id);
   }
+  stickOwner = undefined;
   virtualPointers.clear(); virtualKeys.clear(); paintVirtualInput();
 }
 function directionAt(event, element) {
@@ -1689,38 +1728,92 @@ function directionAt(event, element) {
   if (button && element.contains(button)) return Number(button.dataset.button);
   return (x < 1/3 ? 0x200 : x > 2/3 ? 0x100 : 0) | (y < 1/3 ? 0x800 : y > 2/3 ? 0x400 : 0);
 }
+// Clockwise from right in screen coordinates. Enter at 12 CSS pixels, release
+// below 8. Retain the previous 45° sector for 5° past either boundary.
+const sectors = [0x100, 0x500, 0x400, 0x600, 0x200, 0xa00, 0x800, 0x900];
+export function joystickMask(dx, dy, previous = 0) {
+  if (Math.hypot(dx, dy) < (previous ? 8 : 12)) return 0;
+  const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+  if (previous) {
+    const delta = (angle - sectors.indexOf(previous) * 45 + 540) % 360 - 180;
+    if (Math.abs(delta) <= 27.5) return previous;
+  }
+  return sectors[(Math.round(angle / 45) + 8) % 8];
+}
+let stickOwner;
+function startStick(event, rect) {
+  const floating = directionSelect.value === 'floating';
+  const x = floating ? event.clientX : rect.left + rect.width / 2;
+  const y = floating ? event.clientY : rect.top + rect.height / 2;
+  joystick.style.setProperty('--center-x', (x - rect.left) + 'px');
+  joystick.style.setProperty('--center-y', (y - rect.top) + 'px');
+  stickOwner = event.pointerId;
+  return { element: joystick, x, y, travel: Math.min(rect.width, 132) / 2 - 22, bits: 0 };
+}
+function moveStick(event, pointer) {
+  const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
+  pointer.bits = joystickMask(dx, dy, pointer.bits);
+  // Limit only the artwork. Captured drags keep their true direction outside the pad.
+  const scale = pointer.travel / Math.max(pointer.travel, Math.hypot(dx, dy));
+  joystick.style.setProperty('--dx', dx * scale + 'px');
+  joystick.style.setProperty('--dy', dy * scale + 'px');
+}
+// Mark the entire pad as a click target so touch adjustment doesn't prefer
+// the adjacent canvas. Only pointer events drive the controller.
+joystick.addEventListener('click', event => event.preventDefault());
+// Releasing capture to open More can put a dialog action under the finger.
+// Suppress the compatibility tap only on gameplay surfaces, never on More itself.
+touchControls.addEventListener('touchstart', event => {
+  if (event.target.closest('.dpad, #joystick, [data-button]')) event.preventDefault();
+}, { passive: false });
 touchControls.addEventListener('contextmenu', event => event.preventDefault());
 touchControls.addEventListener('pointerdown', event => {
-  if (!isRunning() || (event.pointerType === 'mouse' && event.button !== 0)) return;
-  const dpad = event.target.closest('.dpad');
-  const button = event.target.closest('[data-button]');
-  const element = dpad || button;
+  if (!isRunning() || preview || (event.pointerType === 'mouse' && event.button !== 0)) return;
+  const element = event.target.closest('.dpad, #joystick') || event.target.closest('[data-button]');
   if (!element) return;
   event.preventDefault();
-  // Browsers can retarget touches in the gaps to a nearby Start or Select button.
-  if (element.classList.contains('system')) {
-    const rect = element.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX >= rect.right ||
-        event.clientY < rect.top || event.clientY >= rect.bottom) return;
-  }
+  if (element === joystick && stickOwner !== undefined) return;
+  // Browsers can retarget touches in the gaps to Start, Select or the joystick.
+  const rect = element === joystick || element.classList.contains('system') ? element.getBoundingClientRect() : null;
+  if (rect && (event.clientX < rect.left || event.clientX >= rect.right ||
+      event.clientY < rect.top || event.clientY >= rect.bottom)) return;
   element.setPointerCapture(event.pointerId);
-  virtualPointers.set(event.pointerId, { element, dpad: Boolean(dpad), bits: dpad ? directionAt(event, dpad) : Number(button.dataset.button) });
+  if (element === joystick) {
+    const pointer = startStick(event, rect);
+    moveStick(event, pointer);
+    virtualPointers.set(event.pointerId, pointer);
+  } else {
+    const bits = element === dpad ? directionAt(event, dpad) : Number(element.dataset.button);
+    virtualPointers.set(event.pointerId, { element, bits });
+  }
   paintVirtualInput();
 });
-touchControls.addEventListener('pointermove', event => {
-  const pointer = virtualPointers.get(event.pointerId); if (!pointer) return;
+function releaseControlPointer({ pointerId }) {
+  for (const { pointers } of modifiers) {
+    if (pointers.delete(pointerId)) updateHolds();
+  }
+  if (!virtualPointers.delete(pointerId)) return;
+  if (pointerId === stickOwner) stickOwner = undefined;
+  paintVirtualInput();
+}
+// Capture can be revoked before the first move, before the browser sends
+// gotpointercapture. In that case no lostpointercapture event is guaranteed.
+window.addEventListener('pointermove', event => {
+  const pointer = virtualPointers.get(event.pointerId);
+  const owner = pointer?.element ?? modifiers.find(control => control.pointers.has(event.pointerId))?.button;
+  if (owner && !owner.hasPointerCapture(event.pointerId)) return releaseControlPointer(event);
+  if (!pointer) return;
   event.preventDefault();
-  if (pointer.dpad) pointer.bits = directionAt(event, pointer.element);
+  if (pointer.element === dpad) pointer.bits = directionAt(event, dpad);
+  if (pointer.element === joystick) moveStick(event, pointer);
   paintVirtualInput();
 });
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) touchControls.addEventListener(type, event => {
-  virtualPointers.delete(event.pointerId); paintVirtualInput();
-});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(type, releaseControlPointer);
 for (const button of touchButtons) {
   button.addEventListener('keydown', event => {
     if (!['Space', 'Enter'].includes(event.code)) return;
     event.preventDefault(); event.stopPropagation();
-    if (!isRunning() || event.repeat) return;
+    if (!isRunning() || preview || event.repeat) return;
     virtualKeys.set(button, Number(button.dataset.button)); paintVirtualInput();
   });
   button.addEventListener('keyup', event => {
@@ -1942,6 +2035,7 @@ profileDialog.addEventListener('close', () => {
 });
 $('save-data').addEventListener('click', () => {
   if (!activeProfile || loading || saveBusy || restorePending) return;
+  clearInput();
   profileView = {};
   $('save-data-message').textContent = '';
   profileDialog.showModal();
