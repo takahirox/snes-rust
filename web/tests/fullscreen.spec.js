@@ -1,9 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { selectDemo } from './cartridge.js';
+import { waitForAnimationFrames } from './playback.js';
 
 async function gameplayLayout(page, { touch, safeArea, fullscreen = true }) {
   // :fullscreen can change before fullscreenchange moves the controls.
   await expect(page.locator(fullscreen ? ':fullscreen .fullscreen-controls #speed-controls' : '.toolbar #speed-controls')).toHaveCount(1);
+  const landscape = fullscreen && touch && await page.evaluate(() => innerWidth > innerHeight);
+  await expect(page.locator('.game-presentation.landscape')).toHaveCount(landscape ? 1 : 0);
   const layout = await page.locator(fullscreen ? ':fullscreen' : '.player').evaluate((el, fullscreen) => {
     const rect = node => node.getBoundingClientRect().toJSON();
     const hit = node => {
@@ -14,7 +17,7 @@ async function gameplayLayout(page, { touch, safeArea, fullscreen = true }) {
     return {
       viewport: { width: innerWidth, height: innerHeight },
       screen: rect(el.querySelector('.screen')), video: rect(video),
-      controls: fullscreen ? [...el.querySelectorAll('.fullscreen-controls :is(button, select)')]
+      controls: fullscreen ? [...el.querySelectorAll('.fullscreen-controls :is(button, select, input)')].filter(node => node.getClientRects().length)
         .map(node => ({ ...rect(node), hit: node.disabled || hit(node), name: node.id })) : [],
       buttons: [...el.querySelectorAll('[data-button]')].filter(node => node.getClientRects().length)
         .map(node => ({ ...rect(node), hit: hit(node), name: node.ariaLabel })),
@@ -30,7 +33,26 @@ async function gameplayLayout(page, { touch, safeArea, fullscreen = true }) {
     expect(video.width).toBeCloseTo(Math.min(screen.width, screen.height * 256 / 224), 1);
     expect(video.x - screen.x).toBeCloseTo((screen.width - video.width) / 2, 1);
     expect(video.y - screen.y).toBeCloseTo((screen.height - video.height) / 2, 1);
-    expect(controls.map(control => control.name)).toEqual(['exit-fullscreen', 'choose-state', 'save-state', 'load-state', 'hold-rewind', 'hold-speed', 'speed-multiplier']);
+    if (landscape) {
+      const { left = 0, top = 0, bottom = 0, right = 0 } = safeArea ?? {};
+      const width = viewport.width - left - right, height = viewport.height - top - bottom;
+      const gutter = height < 220 ? 140 : 92;
+      expect(video.width).toBeCloseTo(Math.min(width - 2 * gutter, height * 256 / 224), 1);
+      expect(video.x + video.width / 2).toBeCloseTo(left + width / 2, 1);
+      expect(video.y + video.height / 2).toBeCloseTo(top + height / 2, 1);
+      const names = controls.map(control => control.name);
+      expect(names).toEqual(expect.arrayContaining(['more-controls', 'hold-rewind', 'hold-speed']));
+      if (height >= 264) expect(names).toContain('exit-fullscreen');
+      if (!names.includes('exit-fullscreen')) await expect(page.locator('#play-options #exit-fullscreen')).toHaveCount(1);
+      const targets = [...buttons, ...controls];
+      for (const [index, a] of targets.entries()) {
+        for (const b of targets.slice(index + 1)) {
+          if (a.x < b.right && a.right > b.x && a.y < b.bottom && a.bottom > b.y) {
+            throw new Error(a.name + ' overlaps ' + b.name);
+          }
+        }
+      }
+    } else expect(controls.map(control => control.name)).toEqual(['exit-fullscreen', 'choose-state', 'save-state', 'load-state', 'hold-rewind', 'hold-speed', 'speed-multiplier']);
   } else {
     expect(video.width, 'usable normal player image').toBeGreaterThanOrEqual(72);
   }
@@ -57,6 +79,12 @@ async function gameplayLayout(page, { touch, safeArea, fullscreen = true }) {
     for (const button of buttons) expect(button.y).toBeGreaterThanOrEqual(video.bottom);
   }
   for (const control of controls) {
+    if (landscape) {
+      if (['hold-speed', 'hold-rewind', 'speed-multiplier'].includes(control.name)) expect(control.x).toBeGreaterThanOrEqual(video.right);
+      else if (['choose-state', 'save-state', 'load-state', 'mute', 'volume'].includes(control.name)) expect(control.right).toBeLessThanOrEqual(video.x);
+      else expect(control.right <= video.x || control.x >= video.right).toBe(true);
+      continue;
+    }
     expect(control.y).toBeGreaterThanOrEqual(video.bottom);
     for (const button of buttons) expect(control.y, button.name).toBeGreaterThanOrEqual(button.bottom);
   }
@@ -239,13 +267,17 @@ for (const viewport of [{ width: 500, height: 250 }, { width: 424, height: 320 }
       await expect(presentation).toHaveAttribute('id', 'game-presentation');
       await gameplayLayout(page, geometry);
       if (viewport.height === 250) {
+        await expect(presentation.locator('#save-state')).toBeHidden();
+        await presentation.locator('#more-controls').tap();
         await presentation.locator('#save-state').tap();
         await expect(presentation.locator('#save-status')).toHaveText('State saved.');
-        await gameplayLayout(page, geometry);
         await presentation.locator('#choose-state').tap();
         await presentation.getByRole('button', { name: /^Select state from/ }).tap();
         await presentation.locator('#load-state').tap();
         await expect(presentation.locator('#save-status')).toContainText('State loaded.');
+        await page.keyboard.press('Escape');
+        await expect(presentation.locator('#more-controls')).toBeFocused();
+        await gameplayLayout(page, geometry);
       }
       await page.locator('#exit-fullscreen').tap();
       await expect(presentation).toHaveCount(0);
@@ -253,6 +285,151 @@ for (const viewport of [{ width: 500, height: 250 }, { width: 424, height: 320 }
     });
   });
 }
+
+test.describe('landscape touch fullscreen', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  test('the fitted picture stays fixed through state, sound and profile changes', async ({ page }) => {
+    await page.goto('/');
+    const enter = page.locator('#fullscreen');
+    await enter.tap();
+    await expect(page.locator(':fullscreen #placeholder')).toBeVisible();
+    await expect(page.locator('#save-state')).toBeDisabled();
+    await gameplayLayout(page, { touch: true });
+    await page.locator('#exit-fullscreen').tap();
+    await selectDemo(page);
+    await expect(page.locator('#status')).toHaveText('Playing');
+    await page.locator('#play').tap();
+    await enter.tap();
+    await gameplayLayout(page, { touch: true });
+    const video = page.locator('#video'), picture = await video.boundingBox();
+    const mute = page.locator('#mute'), volume = page.locator('#volume');
+    await volume.press('ArrowLeft');
+    await mute.tap();
+    await expect(mute).toHaveAccessibleName('Unmute');
+    await expect(volume).toHaveValue('0');
+    await mute.tap();
+    await expect(volume).toHaveValue('99');
+    await page.locator('#speed-multiplier').selectOption('0.25');
+    await page.locator('#save-state').tap();
+    await expect(page.locator('#save-status')).toHaveText('State saved.');
+    await expect(page.locator('#state-target')).not.toHaveText('New state');
+    expect(await video.boundingBox()).toEqual(picture);
+    await page.locator('#choose-state').tap();
+    await page.getByRole('button', { name: /^Select state from/ }).tap();
+    await expect(page.locator('#choose-state')).toBeFocused();
+    await page.locator('#load-state').tap();
+    await expect(page.locator('#save-status')).toHaveText('State loaded.');
+    expect(await video.boundingBox()).toEqual(picture);
+    const more = page.locator('#more-controls');
+    await more.tap();
+    await page.locator('#play-options #display').selectOption('pixel');
+    await page.locator('#play-options #play').tap();
+    await expect(page.locator('#status')).toHaveText('Playing');
+    await page.locator('#play-options #play').tap();
+    const profiles = page.locator('#save-data');
+    await expect(profiles).toContainText('Save 1');
+    await profiles.tap();
+    await page.locator('#duplicate-save-profile').tap();
+    await expect(profiles).toContainText('Save 2');
+    await expect(page.locator('#load-state')).toBeDisabled();
+    await profiles.tap();
+    await page.getByRole('button', { name: 'Save 1', exact: true }).tap();
+    await expect(page.locator('#save-data-dialog')).toBeHidden();
+    await expect(profiles).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(more).toBeFocused();
+    await expect(page.locator('#load-state')).toBeEnabled();
+    await expect(page.locator('#status')).toHaveText('Paused');
+    expect(await video.boundingBox()).toEqual(picture);
+    await page.locator('#exit-fullscreen').tap();
+    await expect(page.locator('.toolbar #display')).toHaveValue('pixel');
+    await expect(page.locator('.toolbar #volume')).toHaveValue('99');
+    await expect(page.locator('.toolbar #speed-multiplier')).toHaveValue('0.25');
+    await expect(page.locator('.game-entry #save-data')).toContainText('Save 1');
+  });
+
+  test('More retains a restore failure and allows a safe retry', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#status')).toHaveText('Ready');
+    await page.evaluate(() => {
+      const getItem = Storage.prototype.getItem;
+      window.restoreStorage = () => { Storage.prototype.getItem = getItem; };
+      Storage.prototype.getItem = () => { throw new DOMException('Storage unavailable', 'SecurityError'); };
+    });
+    await selectDemo(page);
+    await expect(page.locator('#error')).toContainText('Save could not be restored');
+    await page.locator('#fullscreen').tap();
+    const more = page.locator('#more-controls');
+    await expect(more).toHaveAccessibleName(/check messages/);
+    const video = page.locator('#video'), picture = await video.boundingBox();
+    await expect(page.locator('.fullscreen-feedback')).toHaveCSS('opacity', '0');
+    await more.tap();
+    await expect(page.locator('#play-options #error')).toContainText('Save could not be restored');
+    await page.evaluate(() => restoreStorage());
+    await page.locator('#retry-save').tap();
+    await expect(page.locator('#status')).toHaveText('Playing');
+    await expect(page.locator('#error')).toBeEmpty();
+    await page.getByRole('button', { name: 'Close', exact: true }).tap();
+    await expect(more).toHaveAccessibleName('More controls');
+    expect(await video.boundingBox()).toEqual(picture);
+  });
+
+  test('safe area and rotation redistribute controls without resetting settings', async ({ page }) => {
+    const session = await page.context().newCDPSession(page);
+    await page.goto('/');
+    await selectDemo(page);
+    await expect(page.locator('#status')).toHaveText('Playing');
+    await page.locator('#fullscreen').tap();
+    const more = page.locator('#more-controls');
+    await expect(page.locator('.fullscreen-controls #toggle-pads')).toBeVisible();
+    for (const [width, height, angle, left, right] of [
+      [844, 390, 90, 44, 12], [812, 375, 270, 12, 44], [640, 360, 90, 0, 0],
+      [540, 425, 270, 0, 0], [568, 320, 90, 0, 0], [620, 250, 90, 0, 0], [500, 250, 270, 44, 44], [480, 225, 90, 0, 0],
+    ]) {
+      const safeArea = { left, right, top: 0, bottom: height <= 250 ? 21 : 0 };
+      await session.send('Emulation.setSafeAreaInsetsOverride', { insets: safeArea });
+      await session.send('Emulation.setDeviceMetricsOverride', {
+        width, height, screenWidth: width, screenHeight: height, mobile: true, deviceScaleFactor: 1,
+        screenOrientation: { type: angle === 90 ? 'landscapePrimary' : 'landscapeSecondary', angle },
+      });
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      await waitForAnimationFrames(page);
+      await gameplayLayout(page, { touch: true, safeArea });
+      if (width >= 640) {
+        for (const id of ['choose-state', 'save-state', 'load-state', 'mute', 'volume', 'speed-multiplier']) {
+          await expect(page.locator('.fullscreen-controls #' + id)).toBeVisible();
+        }
+      } else {
+        await expect(page.locator('#volume')).toBeHidden();
+        if (width === 540) await expect(page.locator('#toggle-pads')).toBeVisible();
+        if (width === 568) await expect(page.locator('#mute')).toBeVisible();
+        if (width === 620) await expect(page.locator('.fullscreen-controls #save-state')).toBeVisible();
+        await more.tap();
+        const menu = page.locator('#play-options');
+        await expect(menu.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+        expect(await menu.evaluate(dialog => [...dialog.querySelectorAll('button, select, input')]
+          .filter(node => node.getClientRects().length)
+          .every(node => {
+            const box = node.getBoundingClientRect();
+            return box.height >= 44 && box.width >= 44;
+          }))).toBe(true);
+        await page.locator('#volume').press('Home');
+        if (width === 500) {
+          await page.locator('#mute').tap();
+          await expect(page.locator('#volume')).toHaveValue('100');
+          await page.locator('#speed-multiplier').selectOption('3');
+        }
+        await page.keyboard.press('Escape');
+        await expect(more).toBeFocused();
+      }
+    }
+    await more.tap();
+    await page.locator('#exit-fullscreen').tap();
+    await expect(page.locator(':fullscreen')).toHaveCount(0);
+    await expect(page.locator('.toolbar #speed-multiplier')).toHaveValue('3');
+  });
+});
 
 for (const unavailable of ['missing', 'rejected']) {
   test(`fullscreen ${unavailable} leaves the normal player usable`, async ({ page }) => {
