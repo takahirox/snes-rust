@@ -1322,8 +1322,9 @@ const leftTools = $('left-tools'), rightTools = $('right-tools'), audioControls 
 const displayLabel = $('display').parentElement;
 let noticeTimer;
 function restoreControlFocus(control) {
-  // A resize can move the opener out of More while a nested dialog is open.
+  // Resizing can move the opener into or out of More while a dialog is open.
   if (options.open && !options.contains(control)) control = options.querySelector('[autofocus]');
+  else if (!options.open && options.contains(control)) control = more;
   control.focus({ preventScroll: true });
 }
 more.addEventListener('click', () => {
@@ -1850,6 +1851,14 @@ function renderProfiles() {
   }
 }
 
+profileDialog.addEventListener('close', () => {
+  // Rotation can return Save data to the inert player chrome before dismissal.
+  // Chromium may still focus the closing dialog until the next layout.
+  const focused = document.activeElement;
+  if (gameplayFullscreen && !profileDialog.open && (focused === document.body || profileDialog.contains(focused))) {
+    restoreControlFocus(canvas);
+  }
+});
 $('save-data').addEventListener('click', () => {
   if (!activeProfile || loading || saveBusy || restorePending) return;
   profileView = {};

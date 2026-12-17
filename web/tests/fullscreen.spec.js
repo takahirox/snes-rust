@@ -392,18 +392,51 @@ test.describe('landscape touch fullscreen', () => {
     expect(await video.boundingBox()).toEqual(picture);
   });
 
-  test('More regains focus when the open state picker moves its trigger to the gutter', async ({ page }) => {
-    await page.setViewportSize({ width: 500, height: 250 });
+  async function enterDemoFullscreen(page) {
     await page.goto('/');
     await selectDemo(page);
     await expect(page.locator('#status')).toHaveText('Playing');
     await page.locator('#fullscreen').tap();
-    await page.locator('#more-controls').tap();
-    await page.locator('#play-options #choose-state').tap();
+  }
+
+  async function resizeFullscreen(page, width, height) {
     const session = await page.context().newCDPSession(page);
     await session.send('Emulation.setDeviceMetricsOverride', {
-      width: 844, height: 390, mobile: true, deviceScaleFactor: 1,
+      width, height, mobile: true, deviceScaleFactor: 1,
     });
+  }
+
+  for (const dismiss of ['Escape', 'Close']) {
+    test(`state picker ${dismiss} focuses More when resizing hides the trigger`, async ({ page }) => {
+      await enterDemoFullscreen(page);
+      await page.locator('#left-tools #choose-state').tap();
+      await resizeFullscreen(page, 500, 250);
+      await expect(page.locator('#play-options:not([open]) #choose-state')).toHaveCount(1);
+      if (dismiss === 'Escape') await page.keyboard.press('Escape');
+      else await page.locator('#close-state-picker').tap();
+      await expect(page.locator('#state-picker')).toBeHidden();
+      await expect(page.locator(':fullscreen #more-controls')).toBeFocused();
+    });
+
+    test(`Save data ${dismiss} focuses the canvas when rotating makes the trigger inert`, async ({ page }) => {
+      await enterDemoFullscreen(page);
+      await page.locator('#more-controls').tap();
+      await page.locator('#play-options #save-data').tap();
+      await resizeFullscreen(page, 390, 844);
+      await expect(page.locator('.game-entry[inert] #save-data')).toHaveCount(1);
+      if (dismiss === 'Escape') await page.keyboard.press('Escape');
+      else await page.getByRole('button', { name: 'Close save data' }).tap();
+      await expect(page.locator('#save-data-dialog')).toBeHidden();
+      await expect(page.locator(':fullscreen #video')).toBeFocused();
+    });
+  }
+
+  test('More regains focus when the open state picker moves its trigger to the gutter', async ({ page }) => {
+    await page.setViewportSize({ width: 500, height: 250 });
+    await enterDemoFullscreen(page);
+    await page.locator('#more-controls').tap();
+    await page.locator('#play-options #choose-state').tap();
+    await resizeFullscreen(page, 844, 390);
     await expect(page.locator('#left-tools #choose-state')).toHaveCount(1);
     await page.locator('#new-state').tap();
     await checkMoreFocusAndShortcuts(page);
