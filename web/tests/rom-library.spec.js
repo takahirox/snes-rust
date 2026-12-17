@@ -772,6 +772,37 @@ test('saved ROMs with copier headers must match the normalized SRAM identity', a
   expect(await selectedProfile(page, rawHash)).toBeUndefined();
 });
 
+test.describe('mobile save recovery', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test('blocked demo and saved cartridge selections focus Retry in More', async ({ page }) => {
+    await page.goto('/'); await ready(page);
+    await importRom(page, 'first.sfc', first);
+    await seedSram(page, secondHash, '%invalid%');
+    await importRom(page, 'second.sfc', second);
+    await expect(page.locator('#error')).toContainText('Save could not be restored');
+
+    async function expectRetryFocus() {
+      const retry = page.locator('#play-options #retry-save');
+      await expect(picker(page)).toBeHidden();
+      await expect(retry).toBeFocused();
+      await expect(retry).toBeInViewport({ ratio: 1 });
+      await expect(current(page)).toHaveText('first.sfc');
+    }
+    await selectDemo(page);
+    await expectRetryFocus();
+    await page.keyboard.press('Escape');
+    await openPicker(page);
+    await selectSaved(page, firstHash, 'first.sfc');
+    await expectRetryFocus();
+
+    await seedSram(page, secondHash, Buffer.alloc(2048).toString('base64'));
+    await page.keyboard.press('Enter');
+    await expect(current(page)).toHaveText('second.sfc');
+    await expect(status(page)).toHaveText('Playing');
+  });
+});
+
 test('writes a ROM only after restoring SRAM, including on retry', async ({ page }) => {
   await page.goto('/'); await ready(page);
   await seedSram(page, firstHash, '%invalid%');

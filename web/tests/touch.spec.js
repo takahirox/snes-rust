@@ -529,6 +529,27 @@ for (const [width, buttons] of [[667, ['A']], [424, ['Right', 'Y']]]) {
   });
 }
 
+test('gameplay keys work after closing More beside Save and Load in both player modes', async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 300 });
+  await boot(page);
+  const more = page.locator('#more-controls');
+  for (const fullscreen of [false, true]) {
+    if (fullscreen) {
+      await page.locator('#fullscreen').tap();
+      await expect(page.locator(':fullscreen #more-controls')).toBeVisible();
+    }
+    await more.press('Enter');
+    await expect(page.locator('#play-options')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(more).toBeFocused();
+    if (fullscreen) await expect(page.locator(':fullscreen #more-controls')).toBeFocused();
+    await page.keyboard.down('ArrowRight');
+    await expect.poll(() => controller(page)).toBe(masks.Right);
+    await page.keyboard.up('ArrowRight');
+    await expect.poll(() => controller(page)).toBe(0);
+  }
+});
+
 test('short landscape Help scrolls by keyboard and gameplay resumes from its toggle after dismissal', async ({ page }) => {
   await page.setViewportSize({ width: 568, height: 280 });
   await boot(page);

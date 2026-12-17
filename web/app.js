@@ -1209,9 +1209,15 @@ async function readDemo(demo) {
   return new Uint8Array(await response.arrayBuffer());
 }
 
+function focusSaveRetry() {
+  closePicker();
+  if (options.contains(retrySave) && !options.open) openOptions();
+  retrySave.focus();
+}
+
 function selectSavedCartridge(hash, name) {
   if (loading || saveBusy || !core || isRemoving(hash)) return;
-  if (restorePending) { closePicker(); $('retry-save').focus(); return; }
+  if (restorePending) return focusSaveRetry();
   void activateAudio();
   void loadCartridge(name, () => readCartridge(hash), { savedHash: hash });
 }
@@ -1239,8 +1245,8 @@ $('rom').addEventListener('change', async (event) => {
 });
 for (const button of demoButtons) button.addEventListener('click', async () => {
   if (loading || saveBusy || !core) return;
+  if (restorePending) return focusSaveRetry();
   closePicker();
-  if (restorePending) { $('retry-save').focus(); return; }
   void activateAudio();
   const demo = demos[button.id];
   // Reselecting the inserted demo never reloads or changes playback state.
@@ -1334,11 +1340,12 @@ function restoreControlFocus(control) {
   else if (!options.open && options.contains(control)) control = more;
   control.focus({ preventScroll: true });
 }
-more.addEventListener('click', () => {
+function openOptions() {
   clearInput();
   options.querySelector('.save-dialog-header').after(fullscreenFeedback);
   options.showModal();
-});
+}
+more.addEventListener('click', openOptions);
 options.addEventListener('close', () => {
   if (!options.open && options.contains(fullscreenFeedback)) presentation.append(fullscreenFeedback);
 });
@@ -1619,7 +1626,7 @@ for (const type of ['keydown', 'keyup']) window.addEventListener(type, (event) =
   }
   if (!isRunning() || !keys[event.code]) return;
   const inControl = statePicker.open || options.open || (inHelp && help.open) ||
-    target.closest?.('#cartridge-picker, .save-dialog, .state-controls, .fullscreen-feedback') ||
+    target.closest?.('#cartridge-picker, .save-dialog, .fullscreen-feedback, #choose-state, #save-state, #load-state') ||
     ['INPUT', 'SELECT'].includes(target.tagName) ||
     (['BUTTON', 'A', 'SUMMARY'].includes(target.tagName) && ['Enter', 'Space'].includes(event.code));
   if (inControl && !(type === 'keyup' && held.has(event.code))) return;
