@@ -772,6 +772,106 @@ test('saved ROMs with copier headers must match the normalized SRAM identity', a
   expect(await selectedProfile(page, rawHash)).toBeUndefined();
 });
 
+test.describe('mobile save recovery', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  for (const [width, height] of [[360, 640], [667, 320]]) {
+    test(`failed ROM storage warns during play and in More at ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/'); await ready(page);
+      const video = page.locator('#video'), picture = await video.boundingBox();
+      const more = page.locator('#more-controls'), feedback = page.locator('.fullscreen-feedback');
+      const warning = page.locator('#rom-retention-warning');
+      await abortLibraryRequest(page, 'put', 'roms');
+      await chooseRom(page, 'unsaved.sfc', first);
+      await expect(status(page)).toHaveText('Playing');
+      await expect(warning).toContainText('Could not remember unsaved.sfc');
+      await expect(warning).toBeInViewport({ ratio: 1 });
+      await expect(feedback).toHaveCSS('opacity', '1');
+      expect(await video.boundingBox()).toEqual(picture);
+
+      if (width < height) {
+        await expect(feedback).toHaveCSS('opacity', '0');
+      } else {
+        await page.locator('#save-state').tap();
+        await expect(page.locator('#save-status')).toHaveText('State saved.');
+        await expect(page.locator('#save-status')).toBeInViewport({ ratio: 1 });
+        await expect(warning).toBeHidden();
+      }
+      await expect(more).toHaveAccessibleName(/check messages/);
+      await more.tap();
+      await expect(page.locator('#play-options #rom-retention-warning')).toContainText('reopen the file to retry');
+      await expect(warning).toBeInViewport({ ratio: 1 });
+      const close = page.getByRole('button', { name: 'Close', exact: true });
+      if (width > height) {
+        await page.getByRole('button', { name: 'Dismiss ROM storage warning' }).tap();
+        await expect(close).toBeFocused();
+        await expect(more).toHaveAccessibleName('More controls');
+      }
+      await close.tap();
+      await openPicker(page);
+      await expect(page.locator('#library-retention-warning')).toContainText('Could not remember unsaved.sfc');
+      await useChooser(page, page.locator('#open-local'), 'unsaved.sfc', first);
+      await expect(warning).toBeEmpty();
+      await expect(page.locator('#library-retention-warning')).toBeEmpty();
+      await expect(more).toHaveAccessibleName('More controls');
+      expect(await video.boundingBox()).toEqual(picture);
+    });
+  }
+
+  async function blockCartridgeChange(page) {
+    await page.goto('/'); await ready(page);
+    await importRom(page, 'first.sfc', first);
+    await seedSram(page, secondHash, '%invalid%');
+    await importRom(page, 'second.sfc', second);
+    await expect(page.locator('#error')).toContainText('Save could not be restored');
+  }
+
+  async function expectRetryFocus(page) {
+    const retry = page.locator('#play-options #retry-save');
+    await expect(picker(page)).toBeHidden();
+    await expect(retry).toBeFocused();
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    await expect(current(page)).toHaveText('first.sfc');
+  }
+
+  async function retryAndCheckPlayer(page) {
+    await seedSram(page, secondHash, Buffer.alloc(2048).toString('base64'));
+    await page.keyboard.press('Enter');
+    await expect(current(page)).toHaveText('second.sfc');
+    await expect(status(page)).toHaveText('Playing');
+    await page.getByRole('button', { name: 'Close', exact: true }).tap();
+    await expect(page.locator('#play-options')).toBeHidden();
+    await expect(page.locator('#video')).toBeInViewport({ ratio: 1 });
+    const buttons = page.locator('[data-button]');
+    await expect(buttons).toHaveCount(12);
+    for (const button of await buttons.all()) await expect(button).toBeInViewport({ ratio: 1 });
+  }
+
+  test('blocked demo and saved cartridge selections focus Retry in More', async ({ page }) => {
+    await blockCartridgeChange(page);
+    await selectDemo(page);
+    await expectRetryFocus(page);
+    await page.keyboard.press('Escape');
+    await openPicker(page);
+    await selectSaved(page, firstHash, 'first.sfc');
+    await expectRetryFocus(page);
+    await retryAndCheckPlayer(page);
+  });
+
+  test('blocked local ROM selection focuses Retry without opening a file chooser in short landscape', async ({ page }) => {
+    await page.setViewportSize({ width: 480, height: 204 });
+    await blockCartridgeChange(page);
+    await openPicker(page);
+    let chooserOpened = false;
+    page.on('filechooser', () => { chooserOpened = true; });
+    await page.locator('#open-local').tap();
+    await expectRetryFocus(page);
+    expect(chooserOpened).toBe(false);
+    await retryAndCheckPlayer(page);
+  });
+});
+
 test('writes a ROM only after restoring SRAM, including on retry', async ({ page }) => {
   await page.goto('/'); await ready(page);
   await seedSram(page, firstHash, '%invalid%');
