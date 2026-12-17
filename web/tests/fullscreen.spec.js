@@ -363,6 +363,50 @@ test.describe('landscape touch fullscreen', () => {
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
   });
 
+  for (const [width, height] of [[844, 390], [480, 204]]) {
+    test(`resuming after a scrolled reload brings the player back at ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/');
+      await selectDemo(page);
+      await expect(page.locator('#status')).toHaveText('Playing');
+      const scrollBelowPlayer = async () => {
+        await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+        await waitForAnimationFrames(page);
+        expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+        await expect(page.locator('#change-cartridge')).toBeInViewport();
+      };
+      await scrollBelowPlayer();
+      await page.reload();
+      await expect(page.locator('#status')).toHaveText('Playing');
+      await waitForAnimationFrames(page);
+      await gameplayLayout(page, { touch: true, fullscreen: false });
+      await scrollBelowPlayer();
+    });
+  }
+
+  test('More keeps Display available and focused across roomy touch layouts', async ({ page }) => {
+    await page.goto('/');
+    await selectDemo(page);
+    await expect(page.locator('#status')).toHaveText('Playing');
+    const more = page.locator('#more-controls'), display = page.locator('#play-options #display');
+    const video = page.locator('#video'), picture = await video.boundingBox();
+    await more.press('Enter');
+    await expect(display).toBeVisible();
+    await display.selectOption('pixel');
+    await display.focus();
+    expect(await video.boundingBox()).toEqual(picture);
+    for (const [width, height] of [[390, 844], [375, 812], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      await waitForAnimationFrames(page);
+      await expect(display).toBeFocused();
+      await expect(display).toBeInViewport({ ratio: 1 });
+    }
+    await page.keyboard.press('Escape');
+    await expect(more).toBeFocused();
+    await expect(page.locator('.toolbar #display')).toHaveValue('pixel');
+    expect(await video.boundingBox()).toEqual(picture);
+  });
+
   test('compact tools keep Start clear of holds and use spare space for volume', async ({ page }) => {
     const session = await page.context().newCDPSession(page);
     await page.goto('/');

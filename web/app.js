@@ -1348,11 +1348,15 @@ function restoreControlFocus(control) {
 function openOptions() {
   clearInput();
   options.querySelector('.save-dialog-header').after(fullscreenFeedback);
+  // Keep Display handy even when every other control fits beside the game.
+  extras.append(displayLabel);
   options.showModal();
 }
 more.addEventListener('click', openOptions);
 options.addEventListener('close', () => {
-  if (!options.open && options.contains(fullscreenFeedback)) presentation.append(fullscreenFeedback);
+  if (options.open) return;
+  if (options.contains(fullscreenFeedback)) presentation.append(fullscreenFeedback);
+  if (options.contains(displayLabel)) document.querySelector('.display-controls').append(displayLabel);
 });
 options.addEventListener('click', event => {
   if (event.target !== options) return;
@@ -1490,7 +1494,6 @@ function placePlayerControls() {
   presentation.classList.toggle('mobile', touch);
   placeTouchControls();
   if (touch) {
-    (gameplayFullscreen ? extras : document.querySelector('.display-controls')).append(displayLabel);
     extras.append(retrySave);
     retrySave.inert = false;
     if (!fullscreenFeedback.contains(fullscreenStatus)) {
@@ -2377,6 +2380,8 @@ async function reopenSession() {
   }
   await loadCartridge(game.name, () => demo ? readDemo(demo) : readCartridge(hash),
     { demo, savedHash: demo ? undefined : hash, session });
+  // A reload can restore the scroll position of the controls below the player.
+  if (mobile.matches && playRequested) presentation.scrollIntoView();
   const unlock = () => {
     if (volume && isRunning() && audio?.state !== 'running') void activateAudio();
   };
