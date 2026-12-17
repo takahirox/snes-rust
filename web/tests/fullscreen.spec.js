@@ -364,22 +364,34 @@ test.describe('landscape touch fullscreen', () => {
   });
 
   test('compact tools keep Start clear of holds and use spare space for volume', async ({ page }) => {
+    const session = await page.context().newCDPSession(page);
     await page.goto('/');
     await selectDemo(page);
     await expect(page.locator('#status')).toHaveText('Playing');
-    for (const [width, height] of [[667, 320], [360, 640], [280, 568], [740, 300]]) {
+    for (const [width, height, moreBeside, safeArea] of [
+      [667, 320], [360, 640], [280, 568], [740, 300, 'play'],
+      [667, 300, 'save-state'], [812, 321, 'save-state', { left: 44, right: 44, top: 0, bottom: 21 }],
+    ]) {
+      await session.send('Emulation.setSafeAreaInsetsOverride', { insets: safeArea ?? { left: 0, right: 0, top: 0, bottom: 0 } });
       await page.setViewportSize({ width, height });
       await waitForAnimationFrames(page);
       for (const fullscreen of [false, true]) {
         if (fullscreen) await page.locator('#fullscreen').tap();
-        const { controls, video } = await gameplayLayout(page, { touch: true, fullscreen });
+        const { controls, video } = await gameplayLayout(page, { touch: true, fullscreen, safeArea });
         if (width === 360) expect(video.width).toBe(344);
-        if (width === 740) {
+        if (moreBeside) {
           expect(controls.map(c => c.name)).toEqual(expect.arrayContaining([
-            'play', 'save-data', 'choose-state', 'save-state', 'load-state', 'speed-multiplier', 'mute', 'volume',
+            'choose-state', 'save-state', 'load-state', 'speed-multiplier', 'mute', 'volume',
           ]));
           await expect(page.locator('#left-tools #more-controls')).toBeVisible();
           expect(controls.find(c => c.name === 'volume').width).toBeGreaterThanOrEqual(58);
+          const row = id => controls.find(c => c.name === id).y;
+          expect(row('more-controls')).toBe(row(moreBeside));
+          if (moreBeside === 'play') {
+            expect(controls.map(c => c.name)).toEqual(expect.arrayContaining(['play', 'save-data']));
+          } else {
+            expect(row('more-controls')).toBe(row('load-state'));
+          }
         }
       }
       await page.locator('#exit-fullscreen').tap();
@@ -580,7 +592,7 @@ test.describe('landscape touch fullscreen', () => {
     for (const [width, height, angle, left, right] of [
       [844, 390, 90, 44, 12], [812, 375, 270, 12, 44], [640, 360, 90, 0, 0],
       [720, 450, 90, 0, 0], [540, 425, 270, 0, 0], [568, 320, 90, 0, 0],
-      [620, 250, 90, 0, 0], [500, 250, 270, 44, 44], [480, 225, 90, 0, 0],
+      [620, 250, 90, 0, 0], [576, 250, 90, 0, 0], [500, 250, 270, 44, 44], [480, 225, 90, 0, 0],
     ]) {
       const safeArea = { left, right, top: 0, bottom: height <= 250 ? 21 : 0 };
       await session.send('Emulation.setSafeAreaInsetsOverride', { insets: safeArea });
@@ -591,17 +603,17 @@ test.describe('landscape touch fullscreen', () => {
       await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
       await waitForAnimationFrames(page);
       await gameplayLayout(page, { touch: true, safeArea });
+      if (width === 620 || width === 576) await expect(page.locator('.fullscreen-controls #save-state')).toBeVisible();
       if (width >= 640 || width === 540) {
         if (width === 540) await expect(page.locator('#play-options #toggle-pads')).toHaveCount(1);
         for (const id of ['choose-state', 'save-state', 'load-state', 'mute', 'volume', 'speed-multiplier']) {
           await expect(page.locator('.fullscreen-controls #' + id)).toBeVisible();
         }
-      } else if (width === 568) {
+      } else if (width === 568 || width === 620) {
         await expect(page.locator('#right-tools #mute')).toBeVisible();
         await expect(page.locator('#right-tools #volume')).toBeVisible();
       } else {
         await expect(page.locator('#volume')).toBeHidden();
-        if (width === 620) await expect(page.locator('.fullscreen-controls #save-state')).toBeVisible();
         await more.tap();
         const menu = page.locator('#play-options');
         await expect(menu.getByRole('button', { name: 'Close', exact: true })).toBeFocused();

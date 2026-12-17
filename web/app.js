@@ -1421,12 +1421,14 @@ function layoutLandscape() {
   const inlineSpeed = side >= 158; // 44 + 44 + 62 and two gaps
   const audioRow = !stacked && rightRows >= 3 && side >= 106;
   const rateWithExit = audioRow && !inlineSpeed && side >= 110;
-  // A single state row leaves room for Play, Save data and More on the
-  // left. Fullscreen, mute and the slider need only 154px without More.
+  // Fullscreen, mute and the slider need 154px without More. If the
+  // picker needs its own row, More can still fit beside Save and Load.
   const single = side >= 192;
+  const shareStates = !audioRow && rows >= 1 && !single && side >= 154;
   const shareManagement = !audioRow && rows >= 2 && single && side < 202;
-  const moveMore = short || stacked || rateWithExit || shareManagement ||
+  const moreInManagement = stacked || rateWithExit || shareManagement ||
     (!audioRow && rightRows >= 3 && side < 140 && !low);
+  const moveMore = short || shareStates || moreInManagement;
   const audioWithExit = !short && !stacked && !audioRow && (moveMore || side >= 140);
   const separateRate = !inlineSpeed && !rateWithExit && side >= 62 &&
     rightRows >= (stacked ? 6 : 4);
@@ -1449,14 +1451,15 @@ function layoutLandscape() {
   // The left can use its extra row for playback and save profiles. In a
   // single narrow column Save and Load themselves take two rows.
   const quick = rows >= (stacked ? 3 : 1);
-  const target = !stacked && quick && (single || rows >= (moveMore ? 3 : 2));
+  const target = !stacked && quick && (single || rows >= (moreInManagement ? 3 : 2));
   const stateRows = stacked || (target && !single) ? 2 : 1;
   const free = rows - (quick ? stateRows : 0);
   const playback = free > 0 && !stacked;
   if (short) document.querySelector('.left-controls').prepend(more);
-  else (moveMore ? management : actions).append(more);
+  else if (shareStates) stateControls.append(more);
+  else (moreInManagement ? management : actions).append(more);
   (playback ? management : extras).prepend($('play'));
-  (playback && side >= (moveMore ? 160 : 112) ? management : extras).append($('save-data'));
+  (playback && side >= (moreInManagement ? 160 : 112) ? management : extras).append($('save-data'));
   (free > 1 && side >= 100 ? leftTools : extras).append(padToggle);
   (quick ? leftTools : extras).append(stateControls);
   (target ? stateControls : extras).prepend(stateToggle);
