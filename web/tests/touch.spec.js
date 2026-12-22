@@ -480,6 +480,43 @@ test('sliding from a gap across Start never claims a nearby button or hold', asy
 });
 
 for (const fullscreen of [false, true]) {
+  test(`sliding from the picture or state picker cannot load or save (fullscreen=${fullscreen})`, async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await boot(page);
+    if (fullscreen) {
+      await page.locator('#fullscreen').tap();
+      await expect(page.locator(':fullscreen #save-state')).toBeVisible();
+    }
+    await page.locator('.state-controls').evaluate(controls => {
+      window.stateClicks = [];
+      controls.addEventListener('click', event => window.stateClicks.push(event.target.closest('button').id));
+    });
+    await page.locator('#save-state').tap();
+    await expect(page.locator('#save-status')).toHaveText('State saved.');
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+    // Keep each slide short enough for Chromium to generate a compatibility click.
+    async function slide(from, to, start, end) {
+      const hits = await page.evaluate(points => points.map(({ x, y }) =>
+        document.elementFromPoint(x, y).closest('button, canvas')?.id ?? 'gap'), [start, end]);
+      expect(hits).toEqual([from, to]);
+      await touch('touchStart', start);
+      await page.waitForTimeout(800);
+      await touch('touchMove', end);
+      await touch('touchEnd');
+      await waitForAnimationFrames(page);
+    }
+    await slide('video', 'load-state', { x: 115, y: 120 }, { x: 109, y: 120 });
+    await slide('video', 'gap', { x: 115, y: 120 }, { x: 113, y: 120 });
+    await slide('choose-state', 'save-state', { x: 24, y: 94 }, { x: 24, y: 100 });
+    expect(await page.evaluate(() => window.stateClicks)).toEqual(['save-state']);
+    await page.locator('#choose-state').tap();
+    await expect(page.locator('#state-picker')).toBeVisible();
+    await page.locator('#close-state-picker').tap();
+    await page.locator('#load-state').tap();
+    await expect(page.locator('#save-status')).toHaveText('State loaded.');
+  });
+
   test(`tool gaps reject adjusted taps and volume drags (fullscreen=${fullscreen})`, async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     await boot(page);

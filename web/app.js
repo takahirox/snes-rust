@@ -1624,8 +1624,8 @@ help.addEventListener('focusout', (event) => {
 function focusFromSpeedSelect() {
   if (document.activeElement === speedSelect) canvas.focus({ preventScroll: true });
 }
-// Browsers can retarget a touch in a gap to a nearby control. Check only
-// the start so a finger can still slide outside during a hold or drag.
+// Browsers can retarget a touch in a gap to a nearby control. Check the
+// start before claiming a hold or drag, then allow sliding outside.
 function insideControl(event, rect) {
   return event.clientX >= rect.left && event.clientX < rect.right &&
     event.clientY >= rect.top && event.clientY < rect.bottom;
@@ -1642,6 +1642,16 @@ for (const area of [player.querySelector('.toolbar'), fullscreenControls, touchC
     }
   }, { passive: false });
 }
+// touchend keeps the original target, but the browser can send a click to
+// a neighbor even when the finger lifts in the gap between controls.
+player.addEventListener('touchend', event => {
+  if (!event.cancelable || event.target.closest(selectable)) return;
+  const start = event.target.closest('button, canvas');
+  for (const touch of event.changedTouches) {
+    const end = document.elementFromPoint(touch.clientX, touch.clientY);
+    if (!start || !start.contains(end)) event.preventDefault();
+  }
+}, { passive: false });
 for (const control of modifiers) {
   const { button, keys, pointers } = control;
   // A menu can release capture and receive the compatibility click on lift.
