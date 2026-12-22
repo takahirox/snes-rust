@@ -1645,8 +1645,11 @@ for (const area of [player.querySelector('.toolbar'), fullscreenControls, touchC
 // touchend keeps the original target, but the browser can send a click to
 // a neighbor even when the finger lifts in the gap between controls.
 player.addEventListener('touchend', event => {
-  if (!event.cancelable || event.target.closest(selectable)) return;
-  const start = event.target.closest('button, canvas');
+  if (!event.cancelable) return;
+  // In gameplay, allow a native speed picker tap only if it ends on the select.
+  const native = event.target.closest(selectable);
+  if (native && (native !== speedSelect || native.closest('dialog'))) return;
+  const start = native ?? event.target.closest('button, canvas');
   for (const touch of event.changedTouches) {
     const end = document.elementFromPoint(touch.clientX, touch.clientY);
     if (!start || !start.contains(end)) event.preventDefault();

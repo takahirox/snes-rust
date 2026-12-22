@@ -480,7 +480,7 @@ test('sliding from a gap across Start never claims a nearby button or hold', asy
 });
 
 for (const fullscreen of [false, true]) {
-  test(`sliding from the picture or state picker cannot load or save (fullscreen=${fullscreen})`, async ({ page }) => {
+  test(`slides from the picture, state picker or speed selector cannot activate neighbors (fullscreen=${fullscreen})`, async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     await boot(page);
     if (fullscreen) {
@@ -498,7 +498,7 @@ for (const fullscreen of [false, true]) {
     // Keep each slide short enough for Chromium to generate a compatibility click.
     async function slide(from, to, start, end) {
       const hits = await page.evaluate(points => points.map(({ x, y }) =>
-        document.elementFromPoint(x, y).closest('button, canvas')?.id ?? 'gap'), [start, end]);
+        document.elementFromPoint(x, y).closest('button, canvas, select, input')?.id ?? 'gap'), [start, end]);
       expect(hits).toEqual([from, to]);
       await touch('touchStart', start);
       await page.waitForTimeout(800);
@@ -515,6 +515,14 @@ for (const fullscreen of [false, true]) {
     await page.locator('#close-state-picker').tap();
     await page.locator('#load-state').tap();
     await expect(page.locator('#save-status')).toHaveText('State loaded.');
+
+    // Lifting in these gaps can send a click to the volume slider or fullscreen button.
+    await slide('speed-multiplier', 'gap', { x: 603, y: 48 }, { x: 603, y: 50 });
+    expect.soft(await page.locator('#volume').inputValue()).toBe('100');
+    await slide('speed-multiplier', 'gap', { x: 577, y: 26 }, { x: 573, y: 26 });
+    expect(await page.evaluate(() => Boolean(document.fullscreenElement))).toBe(fullscreen);
+    await page.locator('#speed-multiplier').tap();
+    await expect(page.locator('#speed-multiplier:open')).toBeVisible();
   });
 
   test(`tool gaps reject adjusted taps and volume drags (fullscreen=${fullscreen})`, async ({ page }) => {
