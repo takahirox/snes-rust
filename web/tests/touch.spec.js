@@ -479,6 +479,53 @@ test('sliding from a gap across Start never claims a nearby button or hold', asy
   await expect.poll(() => controller(page)).toBe(0);
 });
 
+for (const fullscreen of [false, true]) {
+  test(`tool gaps reject adjusted taps and volume drags (fullscreen=${fullscreen})`, async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await boot(page);
+    if (fullscreen) {
+      await page.locator('#fullscreen').tap();
+      await expect(page.locator('#fullscreen')).toHaveAttribute('aria-label', 'Exit fullscreen');
+    }
+    await waitForAnimationFrames(page);
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const save = page.locator('#save-state'), play = page.locator('#play'), volume = page.locator('#volume');
+    for (const button of [save, play]) {
+      const r = await button.boundingBox();
+      const x = r.x + r.width + 2, y = r.y + r.height / 2;
+      await touch('touchStart', { x, y });
+      await page.waitForTimeout(800); // Long press, then lift just inside the button.
+      await touch('touchMove', { x: x - 5, y });
+      await touch('touchEnd');
+    }
+    // The gap below the slider is only 2px tall. Start on its slider side.
+    const r = await volume.boundingBox();
+    async function drag(y) {
+      const x = r.x + r.width - 8;
+      await touch('touchStart', { x, y });
+      for (let i = 1; i <= 5; i++) await touch('touchMove', { x: x - (r.width - 16) * i / 5, y });
+      await touch('touchEnd');
+    }
+    await drag(r.y + r.height + 0.5);
+    await waitForAnimationFrames(page);
+    await expect(page.locator('#load-state')).toBeDisabled();
+    await expect(page.locator('#status')).toHaveText('Playing');
+    await expect(volume).toHaveValue('100');
+
+    await drag(r.y + r.height / 2);
+    await expect(volume).toHaveValue('0');
+    await volume.press('ArrowRight');
+    await expect(volume).toHaveValue('1');
+    await save.tap();
+    await expect(page.locator('#save-status')).toHaveText('State saved.');
+    await play.tap();
+    await expect(page.locator('#status')).toHaveText('Paused');
+    await play.press('Enter');
+    await expect(page.locator('#status')).toHaveText('Playing');
+  });
+}
+
 test('touches just inside and below the speed holds never press Start or Select', async ({ page }) => {
   await page.setViewportSize({ width: 667, height: 320 });
   await boot(page);

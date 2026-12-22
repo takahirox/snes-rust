@@ -1624,11 +1624,23 @@ help.addEventListener('focusout', (event) => {
 function focusFromSpeedSelect() {
   if (document.activeElement === speedSelect) canvas.focus({ preventScroll: true });
 }
-// Browsers can retarget a touch in a gap to a nearby control. Only start
-// a hold inside its bounds. Once captured, the pointer can slide anywhere.
+// Browsers can retarget a touch in a gap to a nearby control. Check only
+// the start so a finger can still slide outside during a hold or drag.
 function insideControl(event, rect) {
   return event.clientX >= rect.left && event.clientX < rect.right &&
     event.clientY >= rect.top && event.clientY < rect.bottom;
+}
+// Cancel native taps and range drags before the browser uses the lift
+// position for a click. Controls moved into dialogs keep native behavior.
+for (const area of [player.querySelector('.toolbar'), fullscreenControls, touchControls]) {
+  area.addEventListener('touchstart', event => {
+    const control = event.target.closest('button:not([data-button]), #volume, #speed-multiplier');
+    if (!control || event.defaultPrevented) return;
+    const rect = control.getBoundingClientRect();
+    for (const touch of event.changedTouches) {
+      if (!insideControl(touch, rect)) event.preventDefault();
+    }
+  }, { passive: false });
 }
 for (const control of modifiers) {
   const { button, keys, pointers } = control;
