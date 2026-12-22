@@ -457,6 +457,120 @@ for (const fullscreen of [false, true]) test(`landscape fullscreen=${fullscreen}
   await touch.up();
 });
 
+test('sliding from a gap across Start never claims a nearby button or hold', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 360 });
+  await boot(page);
+  const touch = await fingers(page);
+  const start = await page.locator('.right-controls .system').boundingBox();
+  const pressed = page.locator('.touch-controls .pressed, #speed-controls [aria-pressed="true"]');
+  // Chromium may adjust the target across these small gaps while keeping
+  // the original pointer coordinates outside the button.
+  for (const [name, x, y] of [['X', .5, -.06], ['R', .5, 1.04], ['Speed', .5, 1.04], ['Rewind', 1.02, .5]]) {
+    await touch.down(name, 1, x, y);
+    await expect(pressed, name).toHaveCount(0);
+    await touch.move(1, start.x + start.width / 2, start.y + start.height / 2);
+    await expect(pressed, name).toHaveCount(0);
+    await touch.up();
+    expect(await page.evaluate(() => getSelection().isCollapsed)).toBe(true);
+  }
+  await touch.down('X', 1, .5, .05);
+  await expect.poll(() => controller(page)).toBe(masks.X);
+  await touch.cancel();
+  await expect.poll(() => controller(page)).toBe(0);
+});
+
+for (const fullscreen of [false, true]) {
+  test(`slides from the picture, state picker or speed selector cannot activate neighbors (fullscreen=${fullscreen})`, async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await boot(page);
+    if (fullscreen) {
+      await page.locator('#fullscreen').tap();
+      await expect(page.locator(':fullscreen #save-state')).toBeVisible();
+    }
+    await page.locator('.state-controls').evaluate(controls => {
+      window.stateClicks = [];
+      controls.addEventListener('click', event => window.stateClicks.push(event.target.closest('button').id));
+    });
+    await page.locator('#save-state').tap();
+    await expect(page.locator('#save-status')).toHaveText('State saved.');
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+    // Keep each slide short enough for Chromium to generate a compatibility click.
+    async function slide(from, to, start, end) {
+      const hits = await page.evaluate(points => points.map(({ x, y }) =>
+        document.elementFromPoint(x, y).closest('button, canvas, select, input')?.id ?? 'gap'), [start, end]);
+      expect(hits).toEqual([from, to]);
+      await touch('touchStart', start);
+      await page.waitForTimeout(800);
+      await touch('touchMove', end);
+      await touch('touchEnd');
+      await waitForAnimationFrames(page);
+    }
+    await slide('video', 'load-state', { x: 115, y: 120 }, { x: 109, y: 120 });
+    await slide('video', 'gap', { x: 115, y: 120 }, { x: 113, y: 120 });
+    await slide('choose-state', 'save-state', { x: 24, y: 94 }, { x: 24, y: 100 });
+    expect(await page.evaluate(() => window.stateClicks)).toEqual(['save-state']);
+    await page.locator('#choose-state').tap();
+    await expect(page.locator('#state-picker')).toBeVisible();
+    await page.locator('#close-state-picker').tap();
+    await page.locator('#load-state').tap();
+    await expect(page.locator('#save-status')).toHaveText('State loaded.');
+
+    // Lifting in these gaps can send a click to the volume slider or fullscreen button.
+    await slide('speed-multiplier', 'gap', { x: 603, y: 48 }, { x: 603, y: 50 });
+    expect.soft(await page.locator('#volume').inputValue()).toBe('100');
+    await slide('speed-multiplier', 'gap', { x: 577, y: 26 }, { x: 573, y: 26 });
+    expect(await page.evaluate(() => Boolean(document.fullscreenElement))).toBe(fullscreen);
+    await page.locator('#speed-multiplier').tap();
+    await expect(page.locator('#speed-multiplier:open')).toBeVisible();
+  });
+
+  test(`tool gaps reject adjusted taps and volume drags (fullscreen=${fullscreen})`, async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await boot(page);
+    if (fullscreen) {
+      await page.locator('#fullscreen').tap();
+      await expect(page.locator('#fullscreen')).toHaveAttribute('aria-label', 'Exit fullscreen');
+    }
+    await waitForAnimationFrames(page);
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const save = page.locator('#save-state'), play = page.locator('#play'), volume = page.locator('#volume');
+    for (const button of [save, play]) {
+      const r = await button.boundingBox();
+      const x = r.x + r.width + 2, y = r.y + r.height / 2;
+      await touch('touchStart', { x, y });
+      await page.waitForTimeout(800); // Long press, then lift just inside the button.
+      await touch('touchMove', { x: x - 5, y });
+      await touch('touchEnd');
+    }
+    // The gap below the slider is only 2px tall. Start on its slider side.
+    const r = await volume.boundingBox();
+    async function drag(y) {
+      const x = r.x + r.width - 8;
+      await touch('touchStart', { x, y });
+      for (let i = 1; i <= 5; i++) await touch('touchMove', { x: x - (r.width - 16) * i / 5, y });
+      await touch('touchEnd');
+    }
+    await drag(r.y + r.height + 0.5);
+    await waitForAnimationFrames(page);
+    await expect(page.locator('#load-state')).toBeDisabled();
+    await expect(page.locator('#status')).toHaveText('Playing');
+    await expect(volume).toHaveValue('100');
+
+    await drag(r.y + r.height / 2);
+    await expect(volume).toHaveValue('0');
+    await volume.press('ArrowRight');
+    await expect(volume).toHaveValue('1');
+    await save.tap();
+    await expect(page.locator('#save-status')).toHaveText('State saved.');
+    await play.tap();
+    await expect(page.locator('#status')).toHaveText('Paused');
+    await play.press('Enter');
+    await expect(page.locator('#status')).toHaveText('Playing');
+  });
+}
+
 test('touches just inside and below the speed holds never press Start or Select', async ({ page }) => {
   await page.setViewportSize({ width: 667, height: 320 });
   await boot(page);
