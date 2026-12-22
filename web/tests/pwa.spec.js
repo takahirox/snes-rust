@@ -94,6 +94,8 @@ test.describe('touch PWA', () => {
       await expect(reopened.locator('#status')).toHaveText('Ready');
       await expect(reopened.getByLabel('Directional input')).toHaveValue('floating');
       await expect(reopened.getByRole('group', { name: 'Floating joystick' })).toBeVisible();
+      await expect(reopened.locator('#joystick')).toHaveCSS('user-select', 'none');
+      await expect(reopened.locator('#current-game')).not.toHaveCSS('user-select', 'none');
     } finally {
       await site.close();
     }

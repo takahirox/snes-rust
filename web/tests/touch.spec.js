@@ -457,6 +457,28 @@ for (const fullscreen of [false, true]) test(`landscape fullscreen=${fullscreen}
   await touch.up();
 });
 
+test('sliding from a gap across Start never claims a nearby button or hold', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 360 });
+  await boot(page);
+  const touch = await fingers(page);
+  const start = await page.locator('.right-controls .system').boundingBox();
+  const pressed = page.locator('.touch-controls .pressed, #speed-controls [aria-pressed="true"]');
+  // Chromium may adjust the target across these small gaps while keeping
+  // the original pointer coordinates outside the button.
+  for (const [name, x, y] of [['X', .5, -.06], ['R', .5, 1.04], ['Speed', .5, 1.04], ['Rewind', 1.02, .5]]) {
+    await touch.down(name, 1, x, y);
+    await expect(pressed, name).toHaveCount(0);
+    await touch.move(1, start.x + start.width / 2, start.y + start.height / 2);
+    await expect(pressed, name).toHaveCount(0);
+    await touch.up();
+    expect(await page.evaluate(() => getSelection().isCollapsed)).toBe(true);
+  }
+  await touch.down('X', 1, .5, .05);
+  await expect.poll(() => controller(page)).toBe(masks.X);
+  await touch.cancel();
+  await expect.poll(() => controller(page)).toBe(0);
+});
+
 test('touches just inside and below the speed holds never press Start or Select', async ({ page }) => {
   await page.setViewportSize({ width: 667, height: 320 });
   await boot(page);

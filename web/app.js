@@ -1297,6 +1297,17 @@ const fullscreenFeedback = presentation.querySelector('.fullscreen-feedback');
 const toolbarSettings = document.querySelector('.toolbar-settings');
 const playbackStatusRow = document.querySelector('.playback-status');
 const touchControls = document.querySelector('.touch-controls');
+// Controls move between the toolbar, presentation and dialogs. Match the
+// selectable regions in style.css at the event target, wherever it is now.
+const player = presentation.parentElement;
+const selectable = '.game-entry, .playback-status, .fullscreen-feedback, dialog, .display-controls, ' +
+  '#touch-settings, input, textarea, select, [contenteditable]';
+for (const type of ['selectstart', 'dragstart', 'contextmenu']) {
+  player.addEventListener(type, event => {
+    const target = event.target.nodeType === Node.TEXT_NODE ? event.target.parentElement : event.target;
+    if (!target.closest(selectable)) event.preventDefault();
+  });
+}
 const landscapeOrientation = matchMedia('(orientation: landscape)');
 const shortLandscape = matchMedia('(orientation: landscape) and (max-height: 600px) and (max-width: 1100px)');
 const playerChrome = document.querySelectorAll('header, .toolbar, .game-entry, #retry-save');
@@ -1613,14 +1624,20 @@ help.addEventListener('focusout', (event) => {
 function focusFromSpeedSelect() {
   if (document.activeElement === speedSelect) canvas.focus({ preventScroll: true });
 }
+// Browsers can retarget a touch in a gap to a nearby control. Only start
+// a hold inside its bounds. Once captured, the pointer can slide anywhere.
+function insideControl(event, rect) {
+  return event.clientX >= rect.left && event.clientX < rect.right &&
+    event.clientY >= rect.top && event.clientY < rect.bottom;
+}
 for (const control of modifiers) {
   const { button, keys, pointers } = control;
   // A menu can release capture and receive the compatibility click on lift.
   button.addEventListener('touchstart', event => event.preventDefault(), { passive: false });
-  button.addEventListener('contextmenu', event => event.preventDefault());
   button.addEventListener('pointerdown', event => {
     if (button.disabled || event.button !== 0) return;
     event.preventDefault();
+    if (!insideControl(event, button.getBoundingClientRect())) return;
     button.setPointerCapture(event.pointerId);
     focusFromSpeedSelect();
     pointers.add(event.pointerId);
@@ -1766,17 +1783,14 @@ joystick.addEventListener('click', event => event.preventDefault());
 touchControls.addEventListener('touchstart', event => {
   if (event.target.closest('.dpad, #joystick, [data-button]')) event.preventDefault();
 }, { passive: false });
-touchControls.addEventListener('contextmenu', event => event.preventDefault());
 touchControls.addEventListener('pointerdown', event => {
   if (!isRunning() || preview || (event.pointerType === 'mouse' && event.button !== 0)) return;
   const element = event.target.closest('.dpad, #joystick') || event.target.closest('[data-button]');
   if (!element) return;
   event.preventDefault();
   if (element === joystick && stickOwner !== undefined) return;
-  // Browsers can retarget touches in the gaps to Start, Select or the joystick.
-  const rect = element === joystick || element.classList.contains('system') ? element.getBoundingClientRect() : null;
-  if (rect && (event.clientX < rect.left || event.clientX >= rect.right ||
-      event.clientY < rect.top || event.clientY >= rect.bottom)) return;
+  const rect = element.getBoundingClientRect();
+  if (!insideControl(event, rect)) return;
   element.setPointerCapture(event.pointerId);
   if (element === joystick) {
     const pointer = startStick(event, rect);
