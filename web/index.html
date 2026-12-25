@@ -33,8 +33,10 @@
             <p>Hold the rewind button, <kbd>R</kbd>, or LT (left trigger) to rewind with reverse sound.
               Release to keep that point and its in-game save. A paused game stays paused.</p>
             <p>Pitch follows speed. Mute and volume work in both directions.</p>
-            <p>On touch screens, choose a fixed or floating joystick under Directional input.
+            <p>On touch screens, choose a D-pad or joystick under Directional input.
               The floating stick centers where you touch.</p>
+            <p>Slide off a face button and back to press again. Touch a + to hold
+              both neighbors. Change either option in More.</p>
             <h2>Automatic resume</h2>
             <p>Reopening tries to restore your game, save profile, state selection and Play/Pause setting.
               A separate checkpoint updates about every five seconds during play. Closing suddenly can
@@ -176,10 +178,12 @@
             <label>Directional input
               <select id="directional-input">
                 <option value="dpad">D-pad</option>
-                <option value="fixed">Fixed joystick</option>
+                <option value="fixed" selected>Fixed joystick</option>
                 <option value="floating">Floating joystick</option>
               </select>
             </label>
+            <label><input type="checkbox" id="slide-input" checked>Slide input</label>
+            <label><input type="checkbox" id="adjacent-buttons" checked>Adjacent button combinations</label>
           </div>
         </div>
       </div>
@@ -230,11 +234,15 @@
         </div>
         <div class="right-controls">
           <button class="shoulder" data-button="16" aria-label="SNES R" disabled>R</button>
-          <div class="face-buttons">
+          <div class="face-buttons" role="group" aria-label="Face buttons">
             <button data-button="64" aria-label="SNES X" disabled>X</button>
             <button data-button="16384" aria-label="SNES Y" disabled>Y</button>
             <button data-button="128" aria-label="SNES A" disabled>A</button>
             <button data-button="32768" aria-label="SNES B" disabled>B</button>
+            <span data-pair="XY" aria-hidden="true">+</span>
+            <span data-pair="XA" aria-hidden="true">+</span>
+            <span data-pair="YB" aria-hidden="true">+</span>
+            <span data-pair="AB" aria-hidden="true">+</span>
           </div>
           <button class="system" data-button="4096" aria-label="SNES Start" disabled>Start</button>
         </div>

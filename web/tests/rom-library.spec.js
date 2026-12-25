@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { savedSramByte, seedSram, selectDemo, selectedProfile, sramKey } from './cartridge.js';
-import { setTabHidden, waitForAnimationFrames } from './playback.js';
+import { setTabHidden, useDpad, waitForAnimationFrames } from './playback.js';
 
 const smoke = readFileSync(new URL('../../tests/roms/smoke.bin', import.meta.url));
 const demo = readFileSync(new URL('../../demos/shionari.sfc', import.meta.url));
@@ -820,6 +820,7 @@ test.describe('mobile save recovery', () => {
   }
 
   async function blockCartridgeChange(page) {
+    await useDpad(page);
     await page.goto('/'); await ready(page);
     await importRom(page, 'first.sfc', first);
     await seedSram(page, secondHash, '%invalid%');

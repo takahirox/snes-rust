@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { selectDemo } from './cartridge.js';
-import { waitForAnimationFrames } from './playback.js';
+import { useDpad, waitForAnimationFrames } from './playback.js';
+
+test.beforeEach(async ({ page, hasTouch }) => {
+  if (hasTouch) await useDpad(page);
+});
 
 async function gameplayLayout(page, { touch, safeArea, fullscreen = true, padsHidden = false }) {
   // :fullscreen can change before fullscreenchange moves the controls.
@@ -483,6 +487,13 @@ test.describe('landscape touch fullscreen', () => {
           return { required, actual: el.clientWidth };
         });
         expect(sizes.actual, `${width}×${height} fullscreen=${fullscreen}`).toBeGreaterThanOrEqual(sizes.required);
+        for (const label of await page.locator('#play-options #touch-settings label:has(input)').all()) {
+          // Tap the text, away from the checkbox itself.
+          const input = label.locator('input');
+          const checked = await input.isChecked();
+          await label.tap();
+          await expect(input).toBeChecked({ checked: !checked });
+        }
       }
       await page.keyboard.press('Escape');
       await expect(page.locator('#play-options')).toBeHidden();
@@ -769,7 +780,9 @@ test.describe('landscape touch fullscreen', () => {
         expect(await menu.evaluate(dialog => [...dialog.querySelectorAll('button, select, input')]
           .filter(node => node.getClientRects().length)
           .every(node => {
-            const box = node.getBoundingClientRect();
+            // The entire enclosing label activates a checkbox.
+            const target = node.type === 'checkbox' ? node.closest('label') : node;
+            const box = target.getBoundingClientRect();
             return box.height >= 44 && box.width >= 44;
           }))).toBe(true);
         await page.locator('#volume').press('Home');
@@ -890,7 +903,7 @@ test.describe('normal portrait keyboard focus', () => {
       await page.keyboard.press('Tab');
       await expect(button).toBeFocused();
     }
-    for (const id of ['reset', 'scale', 'display', 'directional-input', 'change-cartridge']) {
+    for (const id of ['reset', 'scale', 'display', 'directional-input', 'slide-input', 'adjacent-buttons', 'change-cartridge']) {
       await page.keyboard.press('Tab');
       await expect(page.locator('#' + id)).toBeFocused();
     }

@@ -169,7 +169,7 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   #status, #fullscreen-status { flex: 1 0 100%; margin: 2px 0 0; }
   .touch-controls { grid-row: 4; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .left-controls, .right-controls { display: grid; justify-items: center; gap: 8px; }
-  .touch-controls button, .dpad, #joystick { touch-action: none; }
+  .touch-controls button, .dpad, .face-buttons, #joystick { touch-action: none; }
   .touch-controls button { min-width: 44px; min-height: 44px; padding: 0; font-weight: 650; }
   /* Keep the D-pad's hit areas stationary as held directions change. */
   .touch-controls button.pressed { background: #285e4b; border-color: #285e4b; color: white; }
@@ -180,6 +180,26 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   .dpad button:nth-child(3), .face-buttons button:nth-child(3) { grid-area: 2 / 3; }
   .dpad button:nth-child(4), .face-buttons button:nth-child(4) { grid-area: 3 / 2; }
   .face-buttons button { border-radius: 50%; background: #e5e8e2; }
+  /* Halfway between a 44px outer button's center and the grid center.
+     Absolute markers leave the controller and picture tracks unchanged. */
+  .face-buttons {
+    position: relative;
+    --near: calc(25% + 11px);
+    --far: calc(75% - 11px);
+  }
+  [data-pair] {
+    position: absolute;
+    left: var(--near); top: var(--near);
+    transform: translate(-50%, -50%);
+    width: clamp(16px, 50% - 46px, 24px); aspect-ratio: 1;
+    display: grid; place-items: center;
+    border-radius: 50%; border: 1px solid #92a0ab;
+    background: #28323b; color: white; font: 600 14px/1 system-ui;
+  }
+  [data-pair="XA"], [data-pair="AB"] { left: var(--far); }
+  [data-pair="YB"], [data-pair="AB"] { top: var(--far); }
+  .face-buttons.no-pairs [data-pair] { visibility: hidden; }
+  .face-buttons:has(:disabled, [aria-disabled="true"]) [data-pair] { opacity: .42; }
   .touch-controls .system { min-width: 72px; font-size: 12px; }
   .left-controls .system { justify-self: end; }
   .right-controls .system { justify-self: start; }
@@ -491,8 +511,11 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   .toolbar button, .toolbar .display-controls select, #change-cartridge, nav :is(a, summary) { min-width: 44px; min-height: 44px; font-size: 13px; }
   .toolbar #status { margin: 0; text-align: left; flex: 1 0 100%; font-size: 13px; }
   #touch-settings { display: block; }
+  .toolbar #touch-settings { display: flex; flex: 1 1 260px; flex-wrap: wrap; column-gap: 8px; }
   #touch-settings label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: #58665f; font-size: 13px; }
   #touch-settings select { min-height: 44px; padding-inline: 6px; font-size: 13px; }
+  #touch-settings label:has(input) { min-height: 44px; flex-wrap: nowrap; gap: 4px; font-size: 12px; }
+  #touch-settings input { flex: none; margin: 0; width: 18px; height: 18px; accent-color: #285e4b; }
 }
 /* Expose the content origin as a measurable size for ResizeObserver. */
 #safe-area-origin {
@@ -717,6 +740,12 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
 .mobile.tight:not(.landscape) .left-controls { max-width: min(164px, 100% - 12px); margin-right: 12px; }
 .mobile.two-face-rows .face-buttons { grid-template: repeat(2, 44px) / repeat(2, 44px); place-content: center; gap: 0 4px; }
 .mobile.two-face-rows .face-buttons button { grid-area: auto; }
+/* X Y / A B with a 4px column gap. */
+.two-face-rows [data-pair] { width: 16px; }
+.two-face-rows [data-pair="XY"] { left: 50%; top: calc(50% - 22px); }
+.two-face-rows [data-pair="XA"] { left: calc(50% - 24px); top: 50%; }
+.two-face-rows [data-pair="YB"] { left: calc(50% + 24px); top: 50%; }
+.two-face-rows [data-pair="AB"] { left: 50%; top: calc(50% + 22px); }
 .mobile.low .face-buttons { grid-row: 3; }
 /* Two face rows leave the top row for the holds. With six rows in
    total even 92px gutters can keep Start and Select below both pads. */

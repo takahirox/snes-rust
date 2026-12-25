@@ -188,7 +188,7 @@ test('gain changes reach already queued sound while no new frame or source can r
 
 test('native keyboard, mute restore, pause/reset/cartridge/fullscreen and reload share one preference', async ({ page }) => {
   await ready(page);
-  await expect(page.locator('#sound, input[type=checkbox]')).toHaveCount(0);
+  await expect(page.locator('#sound, #volume-control input[type=checkbox]')).toHaveCount(0);
   await expect(slider(page)).toHaveValue('100'); await expect(mute(page)).toHaveAccessibleName('Mute');
   expect(await page.evaluate(() => volumeMetrics.resumes)).toEqual([]); // No autoplay unlock.
   await slider(page).focus(); await page.keyboard.press('Home');

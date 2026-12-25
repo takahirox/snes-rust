@@ -1,5 +1,13 @@
 import { expect } from '@playwright/test';
 
+// Exercise all twelve individual touch targets with a saved D-pad choice.
+export function useDpad(page) {
+  return page.addInitScript(() => {
+    const key = 'snes-rust:directional-input';
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, 'dpad');
+  });
+}
+
 export function setTabHidden(page, hidden) {
   return page.evaluate(hidden => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });

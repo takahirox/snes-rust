@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { useDpad } from './playback.js';
 import { selectDemo } from './cartridge.js';
 const buffer = readFileSync(new URL('../../tests/roms/smoke.bin', import.meta.url));
 async function ready(page) {
@@ -170,6 +171,7 @@ test.describe('mobile first view', () => {
         const session = await page.context().newCDPSession(page);
         await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 44, right: 44, bottom: 21, top: 0 } });
       }
+      await useDpad(page);
       await ready(page); await entryActions(page);
       const targets = page.locator('#video, #change-cartridge, #fullscreen, #hold-speed, #hold-rewind, [data-button]');
       expect(await page.locator('[data-button]').count()).toBe(12);
