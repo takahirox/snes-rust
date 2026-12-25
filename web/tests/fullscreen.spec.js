@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { expectWake, mockWakeLock } from './playback.js';
 import { selectDemo } from './cartridge.js';
 import { useDpad, waitForAnimationFrames } from './playback.js';
 
@@ -79,7 +80,7 @@ async function gameplayLayout(page, { touch, safeArea, fullscreen = true, padsHi
       }
     }
   } else {
-    expect(controls.map(control => control.name)).toEqual(['exit-fullscreen', 'choose-state', 'save-state', 'load-state', 'hold-rewind', 'hold-speed', 'speed-multiplier']);
+    expect(controls.map(control => control.name)).toEqual(['exit-fullscreen', 'more-controls', 'choose-state', 'save-state', 'load-state', 'hold-rewind', 'hold-speed', 'speed-multiplier']);
   }
   expect(video.width / video.height).toBeCloseTo(256 / 224, 3);
   expect(buttons).toHaveLength(touch && !padsHidden ? 12 : 0);
@@ -193,6 +194,7 @@ for (const { viewport, touch, safeArea, rotate, capture } of [
       page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
       const session = await page.context().newCDPSession(page);
       if (safeArea) await session.send('Emulation.setSafeAreaInsetsOverride', { insets: safeArea });
+      if (rotate) await mockWakeLock(page);
       await page.goto('/');
       await selectDemo(page);
       await expect(page.locator('#status')).toHaveText('Playing');
@@ -236,6 +238,7 @@ for (const { viewport, touch, safeArea, rotate, capture } of [
             await expect(presentation).toHaveAttribute('id', 'game-presentation');
             await gameplayLayout(page, { touch });
             await renderedPixels(page, mode, testInfo);
+            await expectWake(page, 1, 1, 0);
           }
         }
         if (touch) {
@@ -248,6 +251,7 @@ for (const { viewport, touch, safeArea, rotate, capture } of [
         await expect(touch ? video : enter).toBeFocused();
         await expect(label).toHaveText('Fullscreen');
         await expect(page.locator('#status')).toHaveText('Playing');
+        if (rotate) await expectWake(page, 1, 1, 0);
         await expect(page.locator('#scale')).toHaveValue(scale);
         expect(await video.boundingBox()).toEqual(normal);
         await renderedPixels(page, mode, testInfo);

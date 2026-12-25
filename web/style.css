@@ -265,7 +265,7 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   .toolbar #speed-controls { grid-area: 2 / 1 / 3 / -1; justify-self: start; }
   .toolbar #volume-control { grid-area: 2 / 1 / 3 / -1; justify-self: end; }
   .display-controls { grid-area: 3 / 1 / 4 / -1; justify-self: end; }
-  .playback-status { grid-row: 3; margin-right: 100px; gap: 4px; }
+  .playback-status { grid-row: 3; margin-right: 144px; gap: 4px; }
   header { margin-bottom: var(--portrait-warning-gap, 6px); }
   .player { row-gap: var(--portrait-warning-gap, 6px); }
   @media (max-height: 600px) {
@@ -696,6 +696,11 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
 .mobile #play-options .fullscreen-feedback { color: inherit; max-height: none; overflow: visible; }
 #play-options { padding: 8px; }
 #play-options #error { color: #a32f29; }
+.game-presentation:not(.mobile) #toggle-pads { display: none; }
+.wake-setting { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; }
+#play-options #keep-awake { flex: 1 1 auto; min-height: 44px; height: auto; padding: 4px 8px; font-size: 13px; }
+#keep-awake strong { margin-left: 4px; color: #285e4b; }
+#wake-status { color: #58665f; font-size: 12px; }
 #extra-controls {
   display: flex; flex-wrap: wrap; align-items: center;
   gap: 6px; margin-top: 6px;

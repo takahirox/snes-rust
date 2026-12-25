@@ -144,6 +144,17 @@ controller available on touch devices. The selected state and speed multiplier
 carry across both modes. Press Escape or use **Exit fullscreen** to return to
 the player.
 
+**More → Keep screen awake while playing** is on by default in the browser
+and installed app. The choice takes effect immediately and is remembered
+when browser storage is available. In a secure context, the player requests
+a screen wake lock during visible playback, including muted play, speed
+changes and active rewind. Pausing, leaving the page or switching it off
+releases the lock. Opening More keeps the game running.
+
+More shows the current lock status. The browser or OS can deny or revoke
+the request, and you can still lock the device manually. For iPhone and iPad
+Home Screen apps, see the [18.4 WebKit fix](https://developer.apple.com/documentation/safari-release-notes/safari-18_4-release-notes).
+
 On touch screens, tap **Insert cartridge** over the empty screen. During
 play, scroll below the game to change cartridges, reset, adjust display
 settings or open Help. Rotate to landscape to put the controls beside the
@@ -321,6 +332,15 @@ npx playwright install chromium
 npm test -- --grep-invert '301 seconds'
 # If port 8080 is occupied, prefix the test command with SNES_TEST_PORT=18085.
 ```
+
+The wake lock tests simulate browser decisions and page transitions.
+To check the actual screen timeout on a supported Android phone or iPhone,
+use a short auto-lock interval and open the HTTPS player in both a browser
+tab and the installed app. With the lock active, leave a muted game playing
+without input past the timeout. Repeat in portrait, landscape and fullscreen
+where available. Check that the display can time out after Pause, switching
+the setting off or backgrounding the player. Restore the original timeout
+after testing.
 
 For Issue #25, all 29 focused DMA/HDMA unit tests, four CPU guests, 143 workspace
 tests and 18 browser checks passed, together with the source-built hardware gates.

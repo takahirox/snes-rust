@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { selectDemo } from './cartridge.js';
-import { setTabHidden } from './playback.js';
+import { expectWake, mockWakeLock, setTabHidden } from './playback.js';
 
 const fixture = readFileSync(new URL('../../tests/roms/smoke.bin', import.meta.url));
 const preference = 'snes-rust:volume';
@@ -224,6 +224,46 @@ test('every multiplier schedules game PCM at its selected pitch with bounded lea
 const screen = page => page.locator('#video').evaluate(canvas => canvas.toDataURL());
 const guest = page => page.evaluate(() => speedCore.peek(0x10));
 const rewind = page => page.locator('#hold-rewind');
+
+test('wake lock follows muted speed changes, paused rewind, history exhaustion and a blocked commit', async ({ page }) => {
+  await mockWakeLock(page);
+  await boot(page);
+  await page.locator('#mute').click();
+  for (const rate of ['2', '0.5']) {
+    await page.locator('#speed-multiplier').selectOption(rate);
+    await page.keyboard.down('f');
+    await advance(page, 16);
+    await expectWake(page, 1, 1, 0);
+    await page.keyboard.up('f');
+  }
+  await page.keyboard.down('r');
+  await advance(page);
+  await expectWake(page, 1, 1, 0);
+  await page.evaluate(() => {
+    const request = navigator.locks.request.bind(navigator.locks);
+    navigator.locks.request = async (...args) => {
+      await new Promise(resolve => { window.commitRewind = resolve; });
+      return request(...args);
+    };
+  });
+  await page.keyboard.up('r');
+  await advance(page, 3);
+  await expectWake(page, 1, 0, 1);
+  await page.evaluate(() => { delete navigator.locks.request; commitRewind(); });
+  await expect(rewind(page)).toHaveAttribute('aria-pressed', 'false');
+  await expectWake(page, 2, 1, 1);
+  await page.locator('#play').click();
+  await expectWake(page, 2, 0, 2);
+  await page.keyboard.down('r');
+  await expectWake(page, 2, 0, 2);
+  await advance(page);
+  await expectWake(page, 3, 1, 2);
+  await advance(page, 12, 60);
+  await expectWake(page, 3, 0, 3);
+  await page.keyboard.up('r');
+  await expect(rewind(page)).toHaveAttribute('aria-pressed', 'false');
+  await expectWake(page, 3, 0, 3);
+});
 
 test('rewind previews actual fields and reversed stereo intervals, commits on release and stops at oldest', async ({ page }) => {
   await boot(page, 60);

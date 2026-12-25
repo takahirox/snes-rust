@@ -530,8 +530,85 @@ retrySave.addEventListener('click', async () => {
 });
 function flushAudio() { for (const source of sources) source.stop(); sources.clear(); nextAudio = 0; }
 function isRunning() { return running && !document.hidden; }
+
+const awakeButton = $('keep-awake'), awakeKey = 'snes-rust:keep-awake';
+let keepAwake = true, pageShown = true, wakeApi;
+try { keepAwake = localStorage.getItem(awakeKey) !== 'false'; } catch { /* Best effort. */ }
+try {
+  if (window.isSecureContext && typeof navigator.wakeLock?.request === 'function') wakeApi = navigator.wakeLock;
+} catch { /* Browser policy can block access. */ }
+let wakeWanted = false, wakeBusy = false, wakeVersion = 0, wakeSentinel;
+function showWakeStatus() {
+  awakeButton.setAttribute('aria-checked', String(keepAwake));
+  awakeButton.querySelector('strong').textContent = keepAwake ? 'On' : 'Off';
+  const status = $('wake-status');
+  if (!wakeApi) status.textContent = 'Screen wake lock unavailable';
+  else if (wakeBusy) status.textContent = 'Updating wake lock…';
+  else if (wakeSentinel) status.textContent = wakeWanted ? 'Wake lock active' : 'Could not release wake lock';
+  else status.textContent = wakeWanted ? 'Screen wake lock unavailable' : 'Wake lock inactive';
+}
+// Serialize browser operations. A pause invalidates an outstanding request
+// even if play resumes before it settles. Only a new interval or explicit
+// retry can request again after a refusal or system release.
+async function syncWakeLock(retry = false) {
+  const playing = preview ? preview.active && !saveBusy : isRunning();
+  const wanted = keepAwake && pageShown && !document.hidden && document.visibilityState === 'visible' &&
+    loaded && !restorePending && playing;
+  if (wakeWanted !== wanted) {
+    wakeWanted = wanted;
+    wakeVersion++;
+  } else if (!retry && (wanted || !wakeSentinel)) return;
+  if (!wakeApi || wakeBusy || Boolean(wakeSentinel) === wanted) {
+    showWakeStatus();
+    return;
+  }
+  const version = wakeVersion;
+  wakeBusy = true;
+  showWakeStatus();
+  try {
+    if (wanted) {
+      const lock = await wakeApi.request('screen');
+      if (!lock.released) {
+        wakeSentinel = lock;
+        lock.addEventListener('release', () => {
+          if (wakeSentinel !== lock) return;
+          wakeSentinel = undefined;
+          showWakeStatus();
+        }, { once: true });
+      }
+    }
+    if (wakeSentinel && (!wanted || version !== wakeVersion)) {
+      await wakeSentinel.release();
+      wakeSentinel = undefined;
+    }
+  } catch {
+    // A failed release may still leave a live handle. Keep it for the
+    // next transition so we never request a second lock alongside it.
+    if (wakeSentinel?.released) wakeSentinel = undefined;
+  } finally {
+    wakeBusy = false;
+    if (version !== wakeVersion && wakeWanted && !wakeSentinel) void syncWakeLock(true);
+    else showWakeStatus();
+  }
+}
+showWakeStatus();
+awakeButton.addEventListener('click', () => {
+  keepAwake = !keepAwake;
+  try { localStorage.setItem(awakeKey, String(keepAwake)); } catch { /* Best effort. */ }
+  void syncWakeLock(true);
+});
+function retryWakeLock(event) {
+  if (wakeWanted && !wakeSentinel && !wakeBusy && !event.repeat) void syncWakeLock(true);
+}
+canvas.addEventListener('pointerdown', retryWakeLock);
+document.querySelector('.touch-controls').addEventListener('pointerdown', retryWakeLock);
+window.addEventListener('keydown', retryWakeLock);
+document.addEventListener('fullscreenchange', retryWakeLock);
+window.addEventListener('orientationchange', retryWakeLock);
+
 function playbackStatus() { return isRunning() ? 'Playing' : playRequested ? 'Suspended' : 'Paused'; }
 function updatePlayback() {
+  void syncWakeLock();
   $('play').textContent = playRequested ? 'Pause' : 'Play';
   const acceptsInput = isRunning();
   joystick.setAttribute('aria-disabled', String(!acceptsInput));
@@ -676,7 +753,8 @@ function captureFrame(samples) {
 function stepRewind(time) {
   if (!preview) {
     clearVirtualInput();
-    preview = { index: intervals.length - (intervals.at(-1).audio.length ? 0 : 1), next: time };
+    preview = { index: intervals.length - (intervals.at(-1).audio.length ? 0 : 1), next: time, active: true };
+    void syncWakeLock();
     flushAudio();
     updateSpeed();
     rewindHold.button.setAttribute('aria-pressed', 'true');
@@ -684,6 +762,10 @@ function stepRewind(time) {
   }
   if (time < preview.next) return;
   if (!preview.index) {
+    if (preview.active) {
+      preview.active = false;
+      void syncWakeLock();
+    }
     flushAudio();
     return;
   }
@@ -716,6 +798,7 @@ function endPreview() {
 
 async function finishRewind() {
   saveBusy = true;
+  void syncWakeLock();
   flushAudio();
   try {
     const scope = saveScope();
@@ -1576,7 +1659,8 @@ function placePlayerControls() {
   landscapeSize.disconnect();
   notices.disconnect();
   presentation.classList.remove('landscape', 'low', 'short', 'compact', 'tight', 'two-face-rows');
-  actions.append(more);
+  if (gameplayFullscreen) fullscreenControls.append(more);
+  else document.querySelector('.display-controls').prepend(more);
   extras.append(padToggle);
   options.close();
   if (options.contains(fullscreenFeedback)) presentation.append(fullscreenFeedback);
@@ -1904,7 +1988,13 @@ document.addEventListener('visibilitychange', event => {
   if (loading) loading.savedOnSuspend = saved;
 });
 window.addEventListener('pagehide', event => {
+  pageShown = false;
+  void syncWakeLock(true);
   clearInput(); flushAudio(); checkpoint(); void save(event);
+});
+window.addEventListener('pageshow', () => {
+  pageShown = true;
+  void syncWakeLock(true);
 });
 
 const profileDialog = $('save-data-dialog'), profileList = $('save-profiles');
