@@ -169,7 +169,7 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   #status, #fullscreen-status { flex: 1 0 100%; margin: 2px 0 0; }
   .touch-controls { grid-row: 4; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .left-controls, .right-controls { display: grid; justify-items: center; gap: 8px; }
-  .touch-controls button, .dpad, .face-buttons, #joystick { touch-action: none; }
+  .left-controls, .right-controls, .touch-controls button, .dpad, .face-buttons, #joystick { touch-action: none; }
   .touch-controls button { min-width: 44px; min-height: 44px; padding: 0; font-weight: 650; }
   /* Keep the D-pad's hit areas stationary as held directions change. */
   .touch-controls button.pressed { background: #285e4b; border-color: #285e4b; color: white; }
@@ -628,8 +628,8 @@ main:has(#cartridge-picker:popover-open) #rom-retention-notice { visibility: hid
   width: 44px;
   background: #e5e8e2;
   box-shadow: 0 3px 8px #0008;
-  left: clamp(12px, calc(var(--center-x, 50%) + var(--dx, 0px)), 100% - 12px);
-  top: clamp(12px, calc(var(--center-y, 50%) + var(--dy, 0px)), 100% - 12px);
+  left: clamp(22px, calc(var(--center-x, 50%) + var(--dx, 0px)), 100% - 22px);
+  top: clamp(22px, calc(var(--center-y, 50%) + var(--dy, 0px)), 100% - 22px);
 }
 #joystick.floating:not(.active) .stick-base { border-style: dashed; background: transparent; }
 #joystick.floating:not(.active) .stick-knob { display: none; }

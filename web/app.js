@@ -1853,7 +1853,7 @@ function paintVirtualInput() {
     button.classList.toggle('pressed', pressed);
   }
   const stick = virtualPointers.get(stickOwner);
-  joystick.classList.toggle('active', Boolean(stick));
+  joystick.classList.toggle('active', Boolean(stick?.engaged));
   joystick.classList.toggle('pressed', Boolean(stick?.bits));
   if (!stick) joystick.removeAttribute('style');
 }
@@ -1880,8 +1880,8 @@ function faceAt(event, previous = 0) {
 }
 function directionAt(event, element) {
   const rect = element.getBoundingClientRect();
+  if (!insideControl(event, rect)) return 0;
   const x = (event.clientX - rect.left) / rect.width, y = (event.clientY - rect.top) / rect.height;
-  if (x < 0 || x > 1 || y < 0 || y > 1) return 0;
   // Compact fullscreen columns can place a button across the D-pad's thirds.
   const button = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-button]');
   if (button && element.contains(button)) return Number(button.dataset.button);
@@ -1900,16 +1900,21 @@ export function joystickMask(dx, dy, previous = 0) {
   return sectors[(Math.round(angle / 45) + 8) % 8];
 }
 let stickOwner;
-function startStick(event, rect) {
+function startStick(event) {
+  const rect = joystick.getBoundingClientRect();
   const floating = directionSelect.value === 'floating';
   const x = floating ? event.clientX : rect.left + rect.width / 2;
   const y = floating ? event.clientY : rect.top + rect.height / 2;
-  joystick.style.setProperty('--center-x', (x - rect.left) + 'px');
-  joystick.style.setProperty('--center-y', (y - rect.top) + 'px');
+  // Keep the knob visible even when the true floating origin is outside the pad.
+  joystick.style.setProperty('--center-x', Math.max(22, Math.min(rect.width - 22, x - rect.left)) + 'px');
+  joystick.style.setProperty('--center-y', Math.max(22, Math.min(rect.height - 22, y - rect.top)) + 'px');
   stickOwner = event.pointerId;
-  return { element: joystick, x, y, travel: Math.min(rect.width, 132) / 2 - 22, bits: 0 };
+  return { element: joystick, x, y, engaged: floating, travel: Math.min(rect.width, 132) / 2 - 22, bits: 0 };
 }
 function moveStick(event, pointer) {
+  // A fixed stick starts steering only on entry, then tracks beyond the pad.
+  if (!pointer.engaged && !insideControl(event, joystick.getBoundingClientRect())) return;
+  pointer.engaged = true;
   const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
   pointer.bits = joystickMask(dx, dy, pointer.bits);
   // Limit only the artwork. Captured drags keep their true direction outside the pad.
@@ -1917,29 +1922,66 @@ function moveStick(event, pointer) {
   joystick.style.setProperty('--dx', dx * scale + 'px');
   joystick.style.setProperty('--dy', dy * scale + 'px');
 }
+// Touch adjustment can send a gap to a nearby button or even the canvas.
+// Only the surface under the actual contact may grant ownership.
+function controlAt(contact) {
+  const hit = document.elementFromPoint(contact.clientX, contact.clientY);
+  const group = hit?.closest('.dpad, #joystick, .face-buttons');
+  if (group) return group;
+  const button = hit?.closest('[data-button]');
+  if (button && insideControl(contact, button.getBoundingClientRect())) return button;
+
+  const left = dpad.parentElement, right = face.parentElement;
+  let side = hit;
+  if (hit === presentation && mobile.matches) {
+    // Include unused gutter space up to the safe edges and the portrait split.
+    const box = presentation.getBoundingClientRect(), style = getComputedStyle(presentation);
+    const start = box.left + parseFloat(style.paddingLeft), end = box.right - parseFloat(style.paddingRight);
+    if (contact.clientX < start || contact.clientX >= end) return;
+    side = contact.clientX < (start + end) / 2 ? left : right;
+  }
+  if (side !== left && side !== right) return;
+  const pad = side === right ? face : (joystick.hidden ? dpad : joystick);
+  const rect = pad.getBoundingClientRect();
+  if (!rect.width) return;
+  // Borrow up to a quarter pad from blank space between the button rows.
+  const margin = rect.width / 4;
+  const shoulder = side.querySelector('.shoulder').getBoundingClientRect();
+  const system = side.querySelector('.system').getBoundingClientRect();
+  const { clientX: x, clientY: y } = contact;
+  if (x < rect.left - margin || x >= rect.right + margin ||
+      y < shoulder.bottom || y >= side.getBoundingClientRect().bottom ||
+      y < rect.top - margin || y >= rect.bottom + margin) return;
+  // Preserve the system button clearance whether it is above or below the pad.
+  if (x >= system.left && x < system.right && y >= system.top - 12 && y < system.bottom + 12) return;
+  return pad;
+}
 // Mark the entire pad as a click target so touch adjustment doesn't prefer
 // the adjacent canvas. Only pointer events drive the controller.
 for (const pad of [joystick, face]) pad.addEventListener('click', event => event.preventDefault());
 // Releasing capture to open More can put a dialog action under the finger.
 // Suppress the compatibility tap only on gameplay surfaces, never on More itself.
-touchControls.addEventListener('touchstart', event => {
-  if (event.target.closest('.dpad, #joystick, .face-buttons, [data-button]')) event.preventDefault();
+player.addEventListener('touchstart', event => {
+  if (event.target.closest('.dpad, #joystick, .face-buttons, [data-button]') ||
+      [...event.changedTouches].some(controlAt)) event.preventDefault();
 }, { passive: false });
-touchControls.addEventListener('pointerdown', event => {
+player.addEventListener('pointerdown', event => {
   if (!isRunning() || preview || (event.pointerType === 'mouse' && event.button !== 0)) return;
-  const element = event.target.closest('.dpad, #joystick, .face-buttons') || event.target.closest('[data-button]');
+  const element = controlAt(event);
   if (!element) return;
   event.preventDefault();
   if (element === joystick && stickOwner !== undefined) return;
-  const rect = element.getBoundingClientRect();
-  if (!insideControl(event, rect)) return;
+  let bits = 0;
+  if (element === face) bits = faceAt(event);
+  else if (element === dpad) bits = directionAt(event, dpad);
+  else if (element !== joystick) bits = Number(element.dataset.button);
+  if (element === face && !bits && !slideInput.checked) return;
   element.setPointerCapture(event.pointerId);
   if (element === joystick) {
-    const pointer = startStick(event, rect);
+    const pointer = startStick(event);
     moveStick(event, pointer);
     virtualPointers.set(event.pointerId, pointer);
   } else {
-    const bits = element === face ? faceAt(event) : element === dpad ? directionAt(event, dpad) : Number(element.dataset.button);
     virtualPointers.set(event.pointerId, { element, bits });
   }
   paintVirtualInput();

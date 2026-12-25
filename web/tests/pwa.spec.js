@@ -105,6 +105,17 @@ test.describe('touch PWA', () => {
       await expect(reopened.locator('#current-game')).not.toHaveCSS('user-select', 'none');
       await reopened.locator('#more-controls').tap();
       await expect(reopened.getByRole('switch', { name: 'Keep screen awake while playing' })).toHaveAttribute('aria-checked', 'false');
+      await reopened.getByLabel('Slide input').check();
+      await reopened.keyboard.press('Escape');
+      await playDiagnostic(reopened);
+      const face = await reopened.locator('.face-buttons').boundingBox();
+      const cdp = await context.newCDPSession(reopened);
+      const y = face.y + face.height / 2;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: face.x - 8, y }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: face.x + 22, y }] });
+      await expect.poll(() => reopened.evaluate(() => pwaCore.peek(0x11))).toBe(0x40); // Y
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect.poll(() => reopened.evaluate(() => pwaCore.peek(0x11))).toBe(0);
     } finally {
       await site.close();
     }

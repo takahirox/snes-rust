@@ -35,7 +35,10 @@ async function fingers(page) {
   const session = await page.context().newCDPSession(page), points = new Map();
   const send = type => session.send('Input.dispatchTouchEvent', { type, touchPoints: [...points].map(([id, p]) => ({ id, ...p })) });
   return {
-    async start(id, x, y) { points.set(id, { x, y }); await send('touchStart'); },
+    async start(id, x, y, radius = 1) {
+      points.set(id, { x, y, radiusX: radius, radiusY: radius });
+      await send('touchStart');
+    },
     async down(name, id = 1, horizontal = 0.5, vertical = 0.5) {
       const button = name === 'Stick' ? page.locator('#joystick') :
         ['Speed', 'Rewind'].includes(name) ? page.locator('#hold-' + name.toLowerCase()) : page.getByRole('button', { name: `SNES ${name}`, exact: true });
@@ -80,6 +83,146 @@ async function center(page, selector) {
 
 // Wait for each edge to reach the guest, without inserting a tap delay.
 const expectMask = (page, mask) => expect.poll(() => controller(page), { intervals: [10] }).toBe(mask);
+
+test('blank starts above both pads slide independently in compact portrait and fullscreen landscape', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await bootWithDpad(page);
+  const touch = await fingers(page);
+  for (const fullscreen of [false, true]) {
+    if (fullscreen) {
+      await page.setViewportSize({ width: 568, height: 320 });
+      await page.locator('#fullscreen').tap();
+      await expect(page.locator(':fullscreen .face-buttons')).toBeVisible();
+    }
+    await waitForAnimationFrames(page);
+    const face = await page.locator('.face-buttons').boundingBox();
+    const pad = await page.locator('.dpad').boundingBox();
+    const blank = [face.x + face.width * .75, face.y - 6];
+    const outside = [pad.x + pad.width * .25, pad.y - 6];
+    const a = await center(page, '[aria-label="SNES A"]');
+    const up = await center(page, '[aria-label="SNES Up"]');
+    const move = async (id, point, mask) => {
+      await touch.move(id, ...point);
+      await expectMask(page, mask);
+    };
+    await touch.start(1, ...blank, 24);
+    await waitForAnimationFrames(page);
+    expect(await controller(page)).toBe(0);
+    await touch.up();
+    await touch.start(1, ...blank, 24);
+    await touch.start(2, ...outside, 24);
+    await waitForAnimationFrames(page);
+    expect(await controller(page)).toBe(0);
+    await move(1, a, masks.A);
+    await move(1, blank, 0);
+    await move(1, a, masks.A);
+    await move(1, await center(page, '[data-pair="AB"]'), masks.A | masks.B);
+    await move(1, await center(page, '[aria-label="SNES B"]'), masks.B);
+    await move(2, up, masks.B | masks.Up);
+    await move(2, [pad.x + 5, pad.y + 5], masks.B | masks.Up | masks.Left);
+    await move(2, await center(page, '.dpad'), masks.B);
+    await move(2, await center(page, '[aria-label="SNES Left"]'), masks.B | masks.Left);
+    await move(2, outside, masks.B);
+    await move(2, up, masks.B | masks.Up);
+    await move(1, up, masks.Up);
+    await move(2, a, 0);
+    await move(1, a, masks.A);
+    await touch.up(2);
+    await expectMask(page, masks.A);
+    await touch.cancel();
+    await expectMask(page, 0);
+  }
+});
+
+for (const style of ['fixed', 'floating']) test(`${style} joystick owns a neutral gutter start with Slide input off`, async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.addInitScript(style => {
+    localStorage.setItem('snes-rust:directional-input', style);
+    localStorage.setItem('snes-rust:slide-input', 'false');
+  }, style);
+  await boot(page);
+  const touch = await fingers(page);
+  const stick = page.locator('#joystick'), box = await stick.boundingBox();
+  const [cx, y] = await center(page, '#joystick');
+  const x = box.x + box.width + 16;
+  const face = await page.locator('.face-buttons').boundingBox();
+  await touch.start(1, x, y, 24);
+  await touch.down('Stick', 2, .1);
+  await touch.move(2, cx + 40, y);
+  await waitForAnimationFrames(page);
+  expect(await controller(page)).toBe(0);
+  await touch.up(2);
+  await touch.start(2, face.x - 16, y, 24);
+  await touch.move(2, ...await center(page, '[aria-label="SNES A"]'));
+  await waitForAnimationFrames(page);
+  expect(await controller(page)).toBe(0);
+  await touch.up(2);
+  if (style === 'fixed') {
+    await touch.move(1, x, y - 40);
+    await waitForAnimationFrames(page);
+    expect(await controller(page)).toBe(0);
+    await touch.move(1, cx - 40, y);
+    await expectMask(page, masks.Left);
+    expect(await center(page, '.stick-base')).toEqual([cx, y]);
+    await touch.move(1, x, y);
+    await expectMask(page, masks.Right);
+    await touch.move(1, cx, y);
+  } else {
+    for (const [dx, dy, bits] of [[1, 0, 0x100], [1, 1, 0x500], [0, 1, 0x400], [-1, 1, 0x600],
+      [-1, 0, 0x200], [-1, -1, 0xa00], [0, -1, 0x800], [1, -1, 0x900]]) {
+      await touch.move(1, x + dx * 24, y + dy * 24);
+      await expectMask(page, bits);
+    }
+    const knob = await stick.locator('.stick-knob').boundingBox();
+    expect(knob.x + knob.width).toBeLessThanOrEqual(box.x + box.width);
+    await touch.move(1, x, y);
+  }
+  await expectMask(page, 0);
+  await touch.up();
+  await expect(stick).not.toHaveClass(/active/);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
+test('wide contacts cannot trade gameplay, picture and utility ownership or click on lift', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await bootWithDpad(page);
+  const touch = await fingers(page);
+  const face = await page.locator('.face-buttons').boundingBox();
+  const canvas = await page.locator('#video').boundingBox();
+  const y = face.y + face.height / 2;
+  const a = await center(page, '[aria-label="SNES A"]');
+  const left = await center(page, '[aria-label="SNES Left"]');
+  await page.evaluate(() => {
+    window.clicks = [];
+    document.addEventListener('click', event => clicks.push(event.target.id));
+  });
+  // The gutter extends beyond the grid item but never onto the picture.
+  await touch.start(1, face.x - 16, y, 32);
+  await touch.move(1, ...a);
+  await expectMask(page, masks.A);
+  await touch.move(1, ...await center(page, '#more-controls'));
+  await expectMask(page, 0);
+  await touch.up();
+  for (const [point, bits] of [
+    [[canvas.x + canvas.width - 2, y], 0],
+    [[face.x - 12, face.y - 60], 0],
+    [await center(page, '#save-state'), 0],
+    [await center(page, '#hold-speed'), 0],
+    [await center(page, '.right-controls .shoulder'), masks.R],
+    [await center(page, '.left-controls .system'), masks.Select],
+  ]) {
+    await touch.start(1, ...point, 32);
+    for (const target of [a, left]) {
+      await touch.move(1, ...target);
+      await waitForAnimationFrames(page);
+      expect(await controller(page), String(point)).toBe(bits);
+    }
+    await touch.up();
+    await expectMask(page, 0);
+  }
+  expect(await page.evaluate(() => clicks)).toEqual([]);
+  await expect(page.locator('#hold-speed')).toHaveAttribute('aria-pressed', 'false');
+});
 
 test('face slides repeat across guest reads, hold through jitter and switch through only adjacent pairs', async ({ page }) => {
   await boot(page);
