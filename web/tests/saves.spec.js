@@ -46,9 +46,12 @@ async function pause(page) {
 }
 
 async function capture(page) {
-  await page.locator('#save-state').click();
+  const save = page.locator('#save-state');
+  await save.click();
+  // Save stays aria-disabled through thumbnail encoding and the IndexedDB
+  // commit. Wait for that work before checking the short-lived notice.
+  await expect(save).toBeEnabled({ timeout: 10_000 });
   await expect(page.locator('#save-status')).toHaveText('State saved.');
-  await expect(page.locator('#save-state')).toBeEnabled();
 }
 
 function sram(page, value) {
@@ -1470,12 +1473,14 @@ test('a vanished destination fails safely and returns to New state', async ({ pa
 });
 
 test('fullscreen shares state selection, capture, overwrite, restore and picker management', async ({ page }) => {
+  const time = Date.UTC(2026, 10, 26, 12);
+  await page.clock.install({ time });
   await ready(page);
   await local(page, nonBattery);
   await pause(page);
-  let time = Date.UTC(2026, 10, 26, 12);
-  const advanceTime = () => page.clock.setFixedTime(new Date(time += 1000));
-  await advanceTime();
+  // Keep each three-second success notice visible until checked, then expire
+  // it before the next save so only that operation can satisfy the assertion.
+  await page.clock.pauseAt(time + 60_000);
   await capture(page);
   const target = page.locator('#state-target');
   const original = await target.textContent();
@@ -1483,6 +1488,11 @@ test('fullscreen shares state selection, capture, overwrite, restore and picker 
   await enter.press('Enter');
   const fullscreen = page.locator('#game-presentation:fullscreen');
   await expect(fullscreen.locator('#state-target')).toHaveText(original);
+  const status = fullscreen.locator('#save-status');
+  async function expireSaveNotice() {
+    await page.clock.fastForward(4000);
+    await expect(status).toBeEmpty();
+  }
   const choose = fullscreen.locator('#choose-state'), load = fullscreen.locator('#load-state');
   const picker = fullscreen.getByRole('dialog', { name: 'Save states' });
   const newState = picker.getByRole('button', { name: 'New state' });
@@ -1504,9 +1514,8 @@ test('fullscreen shares state selection, capture, overwrite, restore and picker 
   expect(await machineState(page)).toEqual(beforeSelection);
   expect(await savedHistory(page)).toHaveLength(1);
 
-  await advanceTime();
+  await expireSaveNotice();
   await fullscreen.locator('#save-state').press('Enter');
-  const status = fullscreen.locator('#save-status');
   await expect(status).toHaveText('State saved.');
   await expect(status).toBeInViewport({ ratio: 1 });
   await expect(load).toBeEnabled();
@@ -1514,10 +1523,12 @@ test('fullscreen shares state selection, capture, overwrite, restore and picker 
   await page.evaluate(() => saveCore.run_frame(0x0200));
   const overwritten = await machineState(page);
   expect(overwritten).not.toEqual(beforeSelection);
-  await advanceTime();
+  await expireSaveNotice();
+  const overwriteTime = await page.evaluate(() => Date.now());
   await capture(page);
   const history = await savedHistory(page);
   expect(history).toHaveLength(2);
+  expect(history[0].key[2]).toBe(overwriteTime);
   expect(history[0].key[3]).toBe(created.key[3]);
   await page.evaluate(() => saveCore.run_frame(0x0400));
   const beforeLoad = await machineState(page);
@@ -1541,7 +1552,7 @@ test('fullscreen shares state selection, capture, overwrite, restore and picker 
   const exported = readFileSync(await (await download).path());
   const chooser = page.waitForEvent('filechooser');
   await picker.getByRole('button', { name: 'Import state' }).click();
-  await advanceTime();
+  await page.clock.fastForward(1000);
   await (await chooser).setFiles({ name: 'exported.snesstate', mimeType: 'application/octet-stream', buffer: exported });
   await expect(picker.getByRole('status')).toHaveText('State imported.');
   await expect(states(page)).toHaveCount(3);
