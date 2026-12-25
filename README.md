@@ -165,11 +165,12 @@ Changes take effect immediately. The player remembers each choice separately
 across games when browser storage is available.
 
 - **Directional input** defaults to **Fixed joystick**, centered on the ring.
-  With **Floating joystick**, touch anywhere in the outlined area to set the
-  center for that gesture. Slide to move in eight directions, even past the
-  edge, and lift to release. Both sticks send digital SNES directions.
-  You can also choose **D-pad**. Existing choices are preserved.
-- **Slide input** starts on. Start anywhere in the face-button group and
+  You can start in the blank space beside the stick and slide onto it to
+  engage. With **Floating joystick**, your first touch sets the center,
+  even just outside the outline. Both sticks steer in eight directions
+  beyond the edge. Return to the center or lift to release. With **D-pad**,
+  slide in from nearby space and back out to release.
+- **Slide input** starts on. Start in or just beside the face-button group and
   slide onto a button to press it. Slide into empty space to release, then
   back to press again. Staying still holds the button. Turn this off to
   keep the initial button, pair or neutral input until you lift.
