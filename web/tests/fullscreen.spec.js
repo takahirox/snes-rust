@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
+import { expectWake, mockWakeLock } from './playback.js';
 import { selectDemo } from './cartridge.js';
-import { expectWake, mockWakeLock, waitForAnimationFrames } from './playback.js';
+import { waitForAnimationFrames } from './playback.js';
 
 async function gameplayLayout(page, { touch, safeArea, fullscreen = true, padsHidden = false }) {
   // :fullscreen can change before fullscreenchange moves the controls.

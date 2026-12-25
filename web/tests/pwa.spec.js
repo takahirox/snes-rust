@@ -81,14 +81,14 @@ function sramMarker(page, value) {
 
 test.describe('touch PWA', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-  test('an offline relaunch restores joystick and wake preferences without a cartridge or checkpoint', async ({ page, context }) => {
+  test('an offline relaunch restores touch preferences even without a cartridge or checkpoint', async ({ page, context }) => {
     const site = await startServer();
     try {
       const url = site.origin + prefix;
       await openControlledRelease(page, url);
-      await page.getByLabel('Directional input').selectOption('floating');
       await page.locator('#more-controls').tap();
       await page.getByRole('switch', { name: 'Keep screen awake while playing' }).tap();
+      await page.getByLabel('Directional input').selectOption('floating');
       await page.close();
       await context.setOffline(true);
       const reopened = await context.newPage();
