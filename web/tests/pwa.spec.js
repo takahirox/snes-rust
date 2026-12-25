@@ -81,12 +81,14 @@ function sramMarker(page, value) {
 
 test.describe('touch PWA', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-  test('an offline relaunch restores the joystick even without a cartridge or checkpoint', async ({ page, context }) => {
+  test('an offline relaunch restores joystick and wake preferences without a cartridge or checkpoint', async ({ page, context }) => {
     const site = await startServer();
     try {
       const url = site.origin + prefix;
       await openControlledRelease(page, url);
       await page.getByLabel('Directional input').selectOption('floating');
+      await page.locator('#more-controls').tap();
+      await page.getByRole('switch', { name: 'Keep screen awake while playing' }).tap();
       await page.close();
       await context.setOffline(true);
       const reopened = await context.newPage();
@@ -96,6 +98,8 @@ test.describe('touch PWA', () => {
       await expect(reopened.getByRole('group', { name: 'Floating joystick' })).toBeVisible();
       await expect(reopened.locator('#joystick')).toHaveCSS('user-select', 'none');
       await expect(reopened.locator('#current-game')).not.toHaveCSS('user-select', 'none');
+      await reopened.locator('#more-controls').tap();
+      await expect(reopened.getByRole('switch', { name: 'Keep screen awake while playing' })).toHaveAttribute('aria-checked', 'false');
     } finally {
       await site.close();
     }
