@@ -145,6 +145,7 @@ test('Reset guards absent, loading and unresolved save restoration without overw
   await expect(page.locator('#reset')).toBeDisabled();
   await page.locator('#reset').dispatchEvent('click');
   await setTabHidden(page, true);
+  await expect.poll(() => savedSramByte(page, key)).toBe(0x79);
   await page.evaluate(() => {
     window.getSave = Storage.prototype.getItem;
     Storage.prototype.getItem = () => { throw new Error('Read unavailable'); };
