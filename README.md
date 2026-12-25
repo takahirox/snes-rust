@@ -149,13 +149,30 @@ play, scroll below the game to change cartridges, reset, adjust display
 settings or open Help. Rotate to landscape to put the controls beside the
 picture. Fullscreen uses the same arrangement.
 
-Choose **Directional input** below the player or in **More**, including
-in fullscreen. **D-pad** is the default. **Fixed joystick** centers on the
-ring. With **Floating joystick**, touch anywhere in the outlined area to
-set the center for that gesture. Slide to move in eight directions, even
-past the edge, and lift to release. Both sticks send digital SNES directions.
-The choice applies immediately and is remembered across games when browser
-storage is available.
+Change touch controls below the player or in **More**, including in fullscreen.
+Changes take effect immediately. The player remembers each choice separately
+across games when browser storage is available.
+
+- **Directional input** defaults to **Fixed joystick**, centered on the ring.
+  With **Floating joystick**, touch anywhere in the outlined area to set the
+  center for that gesture. Slide to move in eight directions, even past the
+  edge, and lift to release. Both sticks send digital SNES directions.
+  You can also choose **D-pad**. Existing choices are preserved.
+- **Slide input** starts on. Start anywhere in the face-button group and
+  slide onto a button to press it. Slide into empty space to release, then
+  back to press again. Staying still holds the button. Turn this off to
+  keep the initial button, pair or neutral input until you lift.
+- **Adjacent button combinations** starts on. Touch a **+** to hold both
+  neighbors (X+Y, X+A, Y+B or A+B). Turn it off to leave those gaps neutral.
+  The center is always neutral. Use separate fingers for opposite buttons
+  or to hold more than two.
+
+Each finger stays with the control group where it started. A marked circle
+takes priority over a single button's rim. Moving to another target switches
+immediately. A held target tolerates one CSS pixel of drift into empty space
+inside the group. The player combines all contacts, keys and gamepad buttons
+on the usual emulated frames. Presses or releases entirely between input
+samples can be missed.
 
 - On the left, use the directional control, L and Select. **Save** overwrites the selected
   state or creates one when **New state** is selected. **Save data** manages
@@ -165,8 +182,9 @@ storage is available.
 - Open **More** for messages and controls that do not fit. **Hide touch pads**
   frees space for gamepad play. Choose **Show touch pads** to bring them back.
 
-See the [mobile measurements and screenshots](docs/issue-200-validation.md)
-and [joystick thresholds and checks](docs/issue-202-validation.md).
+See the [mobile measurements and screenshots](docs/issue-200-validation.md),
+[joystick thresholds](docs/issue-202-validation.md) and
+[face-button checks](docs/issue-206-validation.md).
 
 ### Install and play offline
 

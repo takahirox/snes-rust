@@ -18,11 +18,13 @@ let keyboard = 0;
 const virtualPointers = new Map(), virtualKeys = new Map();
 const touchButtons = [...document.querySelectorAll('[data-button]')];
 const dpad = document.querySelector('.dpad'), joystick = $('joystick');
-const directionSelect = $('directional-input'), directionKey = 'snes-rust:directional-input';
-try {
-  const saved = localStorage.getItem(directionKey);
-  if ([...directionSelect.options].some(option => option.value === saved)) directionSelect.value = saved;
-} catch { /* Best effort. */ }
+const directionSelect = $('directional-input'), slideInput = $('slide-input'), adjacentButtons = $('adjacent-buttons');
+const face = document.querySelector('.face-buttons');
+const singles = [...face.querySelectorAll('button')].map(element => ({ element, bits: Number(element.dataset.button) }));
+const [X, Y, A, B] = singles.map(region => region.bits);
+const pairMasks = { XY: X | Y, XA: X | A, YB: Y | B, AB: A | B };
+const pairs = [...face.querySelectorAll('[data-pair]')].map(element => ({ element, bits: pairMasks[element.dataset.pair] }));
+const faceRegions = [...pairs, ...singles];
 let operationError = '', persistenceError = '', restorePending = false, loading, pendingCartridge;
 // Bundled demos by picker button id; each is fetched from the same origin and pinned.
 const demos = {
@@ -1523,21 +1525,38 @@ const landscapeSize = new ResizeObserver(() => {
   clearVirtualInput(); clearModifiers();
   layoutLandscape();
 });
-function showDirectionControl() {
+function showTouchPreferences() {
+  face.classList.toggle('no-pairs', !adjacentButtons.checked);
   const useStick = mobile.matches && directionSelect.value !== 'dpad';
   dpad.hidden = useStick;
   joystick.hidden = !useStick;
   joystick.classList.toggle('floating', directionSelect.value === 'floating');
   joystick.ariaLabel = directionSelect.selectedOptions[0].textContent;
 }
-directionSelect.addEventListener('change', () => {
-  clearVirtualInput();
-  showDirectionControl();
-  try { localStorage.setItem(directionKey, directionSelect.value); } catch { /* Best effort. */ }
-});
+for (const control of [directionSelect, slideInput, adjacentButtons]) {
+  const key = 'snes-rust:' + control.id;
+  function restore(value) {
+    if (control === directionSelect) {
+      control.value = [...control.options].some(option => option.value === value) ? value : 'fixed';
+    } else control.checked = value !== 'false';
+  }
+  try { restore(localStorage.getItem(key)); } catch { /* Keep the HTML defaults. */ }
+  control.addEventListener('change', () => {
+    clearVirtualInput();
+    showTouchPreferences();
+    const value = control === directionSelect ? control.value : String(control.checked);
+    try { localStorage.setItem(key, value); } catch { /* Keep the live choice. */ }
+  });
+  window.addEventListener('storage', event => {
+    if (event.key !== key && event.key !== null) return;
+    clearVirtualInput();
+    restore(event.newValue);
+    showTouchPreferences();
+  });
+}
 function placePlayerControls() {
   const touch = mobile.matches;
-  showDirectionControl();
+  showTouchPreferences();
   presentation.classList.toggle('mobile', touch);
   placeTouchControls();
   if (touch) {
@@ -1761,6 +1780,20 @@ function clearVirtualInput() {
   stickOwner = undefined;
   virtualPointers.clear(); virtualKeys.clear(); paintVirtualInput();
 }
+// Resolve one circle, never the union of nearby hits. The marked gap
+// takes precedence over the rims of compact buttons even when disabled.
+function faceAt(event, previous = 0) {
+  if (!insideControl(event, face.getBoundingClientRect())) return 0;
+  let edge = 0;
+  for (const { element, bits } of faceRegions) {
+    const r = element.getBoundingClientRect();
+    const distance = Math.hypot(event.clientX - r.left - r.width / 2, event.clientY - r.top - r.height / 2);
+    if (distance <= r.width / 2) return element.dataset.pair && !adjacentButtons.checked ? 0 : bits;
+    // Allow 1px of jitter into neutral space, never delay another hit.
+    if (bits === previous && distance <= r.width / 2 + 1) edge = bits;
+  }
+  return edge;
+}
 function directionAt(event, element) {
   const rect = element.getBoundingClientRect();
   const x = (event.clientX - rect.left) / rect.width, y = (event.clientY - rect.top) / rect.height;
@@ -1802,15 +1835,15 @@ function moveStick(event, pointer) {
 }
 // Mark the entire pad as a click target so touch adjustment doesn't prefer
 // the adjacent canvas. Only pointer events drive the controller.
-joystick.addEventListener('click', event => event.preventDefault());
+for (const pad of [joystick, face]) pad.addEventListener('click', event => event.preventDefault());
 // Releasing capture to open More can put a dialog action under the finger.
 // Suppress the compatibility tap only on gameplay surfaces, never on More itself.
 touchControls.addEventListener('touchstart', event => {
-  if (event.target.closest('.dpad, #joystick, [data-button]')) event.preventDefault();
+  if (event.target.closest('.dpad, #joystick, .face-buttons, [data-button]')) event.preventDefault();
 }, { passive: false });
 touchControls.addEventListener('pointerdown', event => {
   if (!isRunning() || preview || (event.pointerType === 'mouse' && event.button !== 0)) return;
-  const element = event.target.closest('.dpad, #joystick') || event.target.closest('[data-button]');
+  const element = event.target.closest('.dpad, #joystick, .face-buttons') || event.target.closest('[data-button]');
   if (!element) return;
   event.preventDefault();
   if (element === joystick && stickOwner !== undefined) return;
@@ -1822,7 +1855,7 @@ touchControls.addEventListener('pointerdown', event => {
     moveStick(event, pointer);
     virtualPointers.set(event.pointerId, pointer);
   } else {
-    const bits = element === dpad ? directionAt(event, dpad) : Number(element.dataset.button);
+    const bits = element === face ? faceAt(event) : element === dpad ? directionAt(event, dpad) : Number(element.dataset.button);
     virtualPointers.set(event.pointerId, { element, bits });
   }
   paintVirtualInput();
@@ -1844,6 +1877,7 @@ window.addEventListener('pointermove', event => {
   if (!pointer) return;
   event.preventDefault();
   if (pointer.element === dpad) pointer.bits = directionAt(event, dpad);
+  if (pointer.element === face && slideInput.checked) pointer.bits = faceAt(event, pointer.bits);
   if (pointer.element === joystick) moveStick(event, pointer);
   paintVirtualInput();
 });

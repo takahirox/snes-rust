@@ -81,18 +81,23 @@ function sramMarker(page, value) {
 
 test.describe('touch PWA', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-  test('an offline relaunch restores the joystick even without a cartridge or checkpoint', async ({ page, context }) => {
+  test('an offline relaunch restores touch preferences even without a cartridge or checkpoint', async ({ page, context }) => {
     const site = await startServer();
     try {
       const url = site.origin + prefix;
       await openControlledRelease(page, url);
       await page.getByLabel('Directional input').selectOption('floating');
+      await page.getByLabel('Slide input').uncheck();
+      await page.getByLabel('Adjacent button combinations').uncheck();
       await page.close();
       await context.setOffline(true);
       const reopened = await context.newPage();
       expect((await reopened.goto(url)).fromServiceWorker()).toBe(true);
       await expect(reopened.locator('#status')).toHaveText('Ready');
       await expect(reopened.getByLabel('Directional input')).toHaveValue('floating');
+      await expect(reopened.getByLabel('Slide input')).not.toBeChecked();
+      await expect(reopened.getByLabel('Adjacent button combinations')).not.toBeChecked();
+      await expect(reopened.locator('[data-pair]:visible')).toHaveCount(0);
       await expect(reopened.getByRole('group', { name: 'Floating joystick' })).toBeVisible();
       await expect(reopened.locator('#joystick')).toHaveCSS('user-select', 'none');
       await expect(reopened.locator('#current-game')).not.toHaveCSS('user-select', 'none');

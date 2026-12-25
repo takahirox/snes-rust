@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { selectDemo } from './cartridge.js';
-import { setTabHidden, waitForAnimationFrames } from './playback.js';
+import { setTabHidden, useDpad, waitForAnimationFrames } from './playback.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 execFileSync('cargo', ['run', '--quiet', '--locked', '-p', 'snes-core', '--example', 'hires-fixture', '--', '.cache/hires'], { cwd: root });
@@ -320,6 +320,7 @@ test.describe('retina touch layouts', () => {
   test.use({ deviceScaleFactor: 3, hasTouch: true, isMobile: true });
   for (const viewport of [{ width: 320, height: 740 }, { width: 667, height: 320 }, { width: 568, height: 320 }]) {
     test(`CRT layout and touch at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      await useDpad(page);
       await page.setViewportSize(viewport);
       const session = await page.context().newCDPSession(page);
       if (viewport.width === 568) await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 44, right: 44, bottom: 21, top: 0 } });
